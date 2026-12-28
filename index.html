@@ -55162,9 +55162,44 @@ function buildRinkObject(id){
 
 return {buildRinkObject};
 })();
+modules.feather=(()=>{
+const THREE=modules.three;
+
+// A real curved plume: individual thick barbs, a raised rachis and an exposed quill.
+let template;
+function createFeather(){
+ if(template)return template.clone(true);
+ const root=new THREE.Group();root.name='Sculpted three dimensional feather';
+ const positions=[],indices=[],colors=[];
+ const spine=t=>new THREE.Vector3(-.12+.25*t*t,.06+2.06*t,.1*Math.sin(t*Math.PI)-.08*t*t);
+ function point(t,u,side,along){const centre=spine(t),q=THREE.MathUtils.clamp((t-.15)/.85,0,1),width=Math.pow(Math.sin(Math.PI*q),.78)*(side<0?.36:.46),rise=.17*Math.sin(q*Math.PI);return centre.add(new THREE.Vector3(side*width*u, rise*u+along,.06*Math.sin(u*Math.PI)-.032*u*u));}
+ for(const side of [-1,1])for(let i=0;i<30;i++){
+  const t=.17+i/30*.79,start=positions.length/3,steps=8,cols=3;
+  for(const face of [-1,1])for(let j=0;j<=steps;j++)for(let k=0;k<cols;k++){
+   const u=j/steps,half=.034*(1-.65*u),p=point(t,u,side,(k-1)*half);p.z+=face*(.013+.018*Math.sin(u*Math.PI));positions.push(...p.toArray());const tint=new THREE.Color().setRGB(.83+.12*(1-u),.86+.09*(1-u),.9-.04*(1-u));if(i%4===0)tint.multiplyScalar(.96);colors.push(...tint.toArray());
+  }
+  const layer=(steps+1)*cols;
+  for(let f=0;f<2;f++)for(let j=0;j<steps;j++)for(let k=0;k<cols-1;k++){const a=start+f*layer+j*cols+k,b=a+cols;if(f===0)indices.push(a,b,a+1,a+1,b,b+1);else indices.push(a,a+1,b,a+1,b+1,b);}
+  for(let j=0;j<steps;j++)for(const k of [0,cols-1]){const a=start+j*cols+k,b=a+cols;indices.push(a,a+layer,b,b,a+layer,b+layer);}
+  for(const j of [0,steps])for(let k=0;k<cols-1;k++){const a=start+j*cols+k;indices.push(a,a+1,a+layer,a+1,a+layer+1,a+layer);}
+ }
+ const vane=new THREE.BufferGeometry();vane.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));vane.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));vane.setIndex(indices);vane.computeVertexNormals();root.add(new THREE.Mesh(vane,new THREE.MeshStandardMaterial({color:'#fff8eb',vertexColors:true,side:THREE.DoubleSide,roughness:.65})));
+ const curve=new THREE.CatmullRomCurve3(Array.from({length:12},(_,i)=>spine(i/11).add(new THREE.Vector3(0,0,.045)))),shaft=new THREE.TubeGeometry(curve,64,1,10,false),p=shaft.attributes.position;
+ for(let i=0;i<=64;i++){const t=i/64,c=curve.getPointAt(t),r=.033*(1-t)+.004;for(let j=0;j<=10;j++){const n=i*11+j,v=new THREE.Vector3().fromBufferAttribute(p,n).sub(c).multiplyScalar(r).add(c);p.setXYZ(n,...v.toArray());}}shaft.computeVertexNormals();root.add(new THREE.Mesh(shaft,new THREE.MeshStandardMaterial({color:'#e2c99e',roughness:.42})));
+ root.rotation.z=-.23;root.rotation.y=-.18;root.updateMatrixWorld(true);
+ // Bake the gentle diagonal lean, normalize like the other word objects, and share it.
+ for(const m of root.children){m.geometry.applyMatrix4(root.matrixWorld);m.castShadow=true;m.receiveShadow=true;}root.rotation.set(0,0,0);root.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3()),scale=2.2/Math.max(size.x,size.y,size.z);
+ for(const m of root.children){m.geometry.translate(-center.x,-bounds.min.y,-center.z);m.geometry.scale(scale,scale,scale);m.geometry.computeBoundingSphere();}
+ root.userData.word='feather';template=root;return root.clone(true);
+}
+
+return {createFeather};
+})();
 modules.items=(()=>{
 const THREE=modules.three;
 const {buildRinkObject}=modules.snowitems;
+const {createFeather}=modules.feather;
 
 // Names and illustrations are from the approved «Р в середине» deck in Snow Crown.
 const ITEMS = [
@@ -55191,7 +55226,7 @@ const MAZE_BEGIN_WORDS=[
  {id:'rainbow',name:'радуга',phrase:'Я нашёл радугу.',position:'begin'},
 ];
 // Original batched 3D collectibles from Snow Crown, reused without rebuilding the models.
-function makeItem(id){const g=buildRinkObject(id);g.name='item:'+id;g.userData.source='Snow Crown / rink-objects.js';return g;}
+function makeItem(id){const g=id==='feather'?createFeather():buildRinkObject(id);g.name='item:'+id;g.userData.source=id==='feather'?'Dungeon / sculpted feather':'Snow Crown / rink-objects.js';return g;}
 
 // User supplied final-R illustrations, copied and resized only for game display.
 const END_WORDS=[
@@ -55721,39 +55756,53 @@ return {initMining};
 modules.railway=(()=>{
 const THREE=modules.three;
 const {surfaceTexture}=modules.surfaces;
+const {caveRockMaterial}=modules.caverock;
 
 // A rough, winding cave railway: constant arc-length speed through rises and dips.
 function createRailway({scene,words,cardUrl}){
  const root=new THREE.Group();root.name='Word railway location';root.visible=false;scene.add(root);
- const points=[],centre=new THREE.Vector3(100,0,0),noise=n=>{let v=Math.sin(n*17.331)*41783.2;return v-Math.floor(v)};
- for(let i=0;i<48;i++){const a=i/48*Math.PI*2;points.push(new THREE.Vector3(centre.x+24*Math.cos(a)+3*Math.cos(a*3),2.5*Math.sin(a*2+.4)+1.25*Math.sin(a*3-.6),18*Math.sin(a)+2.5*Math.sin(a*3)));}
- const curve=new THREE.CatmullRomCurve3(points,true,'centripetal');curve.arcLengthDivisions=2400;curve.updateArcLengths();const length=curve.getLength();
- const mat=(color,metalness=0)=>new THREE.MeshStandardMaterial({color,map:metalness?null:surfaceTexture('wood'),roughness:metalness?.6:.95,metalness}),wood=mat('#66523b'),iron=mat('#758481',.55),dark=mat('#2a3c3d'),stone=new THREE.MeshStandardMaterial({map:surfaceTexture('rock'),bumpMap:surfaceTexture('rock'),bumpScale:.2,color:'#89948e',roughness:1});
+ const centre=new THREE.Vector3(390,0,-150),noise=n=>{let v=Math.sin(n*17.331)*41783.2;return v-Math.floor(v)};
+ // A long continuous loop with alternating S-bends, a descending horseshoe,
+ // a broad quartz grotto, a low rocky passage and a climb back along a ridge.
+ const survey=[[-72,2,-10],[-66,0,-35],[-38,-3,-50],[-10,-5,-45],[2,-3,-28],[-12,0,-12],[-20,2,8],[-4,5,20],[20,6,10],[28,4,-8],[20,1,-29],[40,-2,-46],[65,-4,-34],[74,-2,-5],[62,1,18],[42,4,34],[14,6,50],[-15,5,47],[-43,2,30],[-65,0,15]],points=survey.map(p=>new THREE.Vector3(...p).add(centre));
+ const guide=new THREE.CatmullRomCurve3(points,true,'centripetal');guide.arcLengthDivisions=4800;guide.updateArcLengths();
+ const winding=Array.from({length:160},(_,i)=>{const u=i/160,p=guide.getPointAt(u),t=guide.getTangentAt(u),side=new THREE.Vector3(t.z,0,-t.x).normalize();return p.addScaledVector(side,4.2*Math.sin(u*Math.PI*20));});
+ const curve=new THREE.CatmullRomCurve3(winding,true,'centripetal');curve.arcLengthDivisions=4800;curve.updateArcLengths();const length=curve.getLength();
+ const mat=(color,metalness=0)=>new THREE.MeshStandardMaterial({color,map:metalness?null:surfaceTexture('wood'),roughness:metalness?.6:.95,metalness}),wood=mat('#66523b'),iron=mat('#758481',.55),dark=mat('#2a3c3d'),stone=caveRockMaterial('#89948e');
  const boxG=new THREE.BoxGeometry(1,1,1),cylG=new THREE.CylinderGeometry(1,1,1,16);
  function box(g,m,x,y,z,w,h,d){let o=new THREE.Mesh(boxG,m);o.position.set(x,y,z);o.scale.set(w,h,d);g.add(o);return o}
  function cylinder(g,m,x,y,z,r,h){let o=new THREE.Mesh(cylG,m);o.position.set(x,y,z);o.scale.set(r,h,r);g.add(o);return o}
  function frame(u){const p=curve.getPointAt(((u%1)+1)%1),t=curve.getTangentAt(((u%1)+1)%1).normalize(),right=new THREE.Vector3(t.z,0,-t.x).normalize(),up=new THREE.Vector3().crossVectors(t,right).normalize();return {p,t,right,up}}
- const tunnelPoints=points.map((p,i)=>p.clone().addScaledVector(frame(i/points.length).up,2.4));
+ const bump=(u,c,w)=>Math.exp(-Math.pow((u-c)/w,2)),tunnelRadius=u=>3.8+1.4*bump(u,.18,.06)+2.5*bump(u,.46,.07)+1.2*bump(u,.79,.05);
+ const tunnelPoints=Array.from({length:384},(_,i)=>{const f=frame(i/384);return f.p.clone().addScaledVector(f.up,2.4)});
  const tunnelCurve=new THREE.CatmullRomCurve3(tunnelPoints,true,'centripetal'),tunnelGeo=new THREE.TubeGeometry(tunnelCurve,600,3.8,20,true),tp=tunnelGeo.attributes.position;
  // Neighbouring samples share rough ridges; no clean architectural arches or circular ribs.
- for(let i=0;i<tp.count;i++){const ring=Math.floor(i/21),j=i%21,at=tunnelCurve.getPointAt((ring%600)/600),v=new THREE.Vector3().fromBufferAttribute(tp,i).sub(at),a=j%20/20*Math.PI*2,r=1+.07*Math.sin(a*5+ring*.21)+.045*Math.sin(a*3-ring*.13);v.multiplyScalar(r).add(at);tp.setXYZ(i,v.x,v.y,v.z)}tunnelGeo.computeVertexNormals();root.add(new THREE.Mesh(tunnelGeo,new THREE.MeshStandardMaterial({map:surfaceTexture('rock'),bumpMap:surfaceTexture('rock'),bumpScale:.21,color:'#7e8d8a',side:THREE.BackSide,roughness:1})));
- const floorPos=[],floorIndex=[];for(let i=0;i<=600;i++){const f=frame(i/600);for(const side of [-2.7,2.7]){const p=f.p.clone().addScaledVector(f.right,side).addScaledVector(f.up,-.07);floorPos.push(p.x,p.y,p.z)}if(i<600){let j=i*2;floorIndex.push(j,j+2,j+1,j+1,j+2,j+3)}}const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(floorPos,3));fg.setIndex(floorIndex);fg.computeVertexNormals();const floorUV=[];for(let i=0;i<=600;i++)floorUV.push(0,i*.16,3,i*.16);fg.setAttribute('uv',new THREE.Float32BufferAttribute(floorUV,2));root.add(new THREE.Mesh(fg,new THREE.MeshStandardMaterial({map:surfaceTexture('rock'),color:'#7a7c69',roughness:1,side:THREE.DoubleSide})));
+ for(let i=0;i<tp.count;i++){const ring=Math.floor(i/21),j=i%21,at=tunnelCurve.getPointAt((ring%600)/600),v=new THREE.Vector3().fromBufferAttribute(tp,i).sub(at),a=j%20/20*Math.PI*2,r=tunnelRadius(ring/600)/3.8*(1+.07*Math.sin(a*5+ring*.21)+.045*Math.sin(a*3-ring*.13));v.multiplyScalar(r).add(at);tp.setXYZ(i,v.x,v.y,v.z)}tunnelGeo.computeVertexNormals();const tunnelMaterial=caveRockMaterial('#7e8d8a');tunnelMaterial.side=THREE.BackSide;root.add(new THREE.Mesh(tunnelGeo,tunnelMaterial));
+ const floorPos=[],floorIndex=[];for(let i=0;i<=600;i++){const f=frame(i/600);for(const side of [-1,1]){const p=f.p.clone().addScaledVector(f.right,side*(tunnelRadius(i/600)+.2)).addScaledVector(f.up,-.07-3.5*bump(i/600,.63,.025));floorPos.push(p.x,p.y,p.z)}if(i<600){let j=i*2;floorIndex.push(j,j+2,j+1,j+1,j+2,j+3)}}const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.Float32BufferAttribute(floorPos,3));fg.setIndex(floorIndex);fg.computeVertexNormals();const floorUV=[];for(let i=0;i<=600;i++)floorUV.push(0,i*.16,3,i*.16);fg.setAttribute('uv',new THREE.Float32BufferAttribute(floorUV,2));root.add(new THREE.Mesh(fg,caveRockMaterial('#7a7c69')));
  for(const side of [-.43,.43]){const rp=[];for(let i=0;i<600;i++){const f=frame(i/600);rp.push(f.p.clone().addScaledVector(f.right,side).addScaledVector(f.up,.1))}root.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rp,true,'centripetal'),600,.035,6,true),iron));}
  const count=Math.floor(length/.55),ties=new THREE.InstancedMesh(boxG,wood,count),matrix=new THREE.Matrix4(),basis=new THREE.Matrix4(),q=new THREE.Quaternion();for(let i=0;i<count;i++){const f=frame(i/count);q.setFromRotationMatrix(basis.makeBasis(f.right,f.up,f.t));matrix.compose(f.p.clone().addScaledVector(f.up,.015),q,new THREE.Vector3(1.3,.08,.14));ties.setMatrixAt(i,matrix)}root.add(ties);
- for(let i=0;i<100;i++){const f=frame(i/100),side=i%2?1:-1,r=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),stone);r.position.copy(f.p).addScaledVector(f.right,side*(3.75+noise(i)*.35)).addScaledVector(f.up,.4+noise(i+2)*2.5);r.scale.set(.4+noise(i+3)*.65,.5+noise(i+4),.45+noise(i+5));r.rotation.set(noise(i)*.5,noise(i+1)*6,noise(i+2)*.5);root.add(r);if(i%3===0){const stalactite=new THREE.Mesh(new THREE.ConeGeometry(.18+noise(i)*.2,.7+noise(i+3)*.7,7),stone);stalactite.position.copy(f.p).addScaledVector(f.up,5.2).addScaledVector(f.right,(noise(i+5)-.5)*3);stalactite.rotation.z=Math.PI;root.add(stalactite)}}
+ for(let i=0;i<100;i++){const f=frame(i/100),side=i%2?1:-1,r=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),stone);r.position.copy(f.p).addScaledVector(f.right,side*(tunnelRadius(i/100)-.1+noise(i)*.35)).addScaledVector(f.up,.4+noise(i+2)*2.5);r.scale.set(.4+noise(i+3)*.65,.5+noise(i+4),.45+noise(i+5));r.rotation.set(noise(i)*.5,noise(i+1)*6,noise(i+2)*.5);root.add(r);if(i%3===0){const stalactite=new THREE.Mesh(new THREE.ConeGeometry(.18+noise(i)*.2,.7+noise(i+3)*.7,7),stone);stalactite.position.copy(f.p).addScaledVector(f.up,2.3+tunnelRadius(i/100)-.7).addScaledVector(f.right,(noise(i+5)-.5)*3);stalactite.rotation.z=Math.PI;root.add(stalactite)}}
  // Small lamps are fixed in the rock, well away from the track.
- for(let i=0;i<14;i++){const f=frame(i/14),lampPos=f.p.clone().addScaledVector(f.right,i%2?3:-3).addScaledVector(f.up,2.3);box(root,iron,lampPos.x,lampPos.y,lampPos.z,.12,.28,.13);const flame=new THREE.Mesh(new THREE.SphereGeometry(.08,10,8),new THREE.MeshBasicMaterial({color:i%4?'#ffe1a1':'#9ddcd5'}));flame.position.copy(lampPos);root.add(flame);if(i%2===0){const light=new THREE.PointLight(i%4?'#ffd5a1':'#9cd8d0',14,18,1.4);light.position.copy(lampPos);root.add(light)}}root.add(new THREE.HemisphereLight('#a9c5cc','#6a6d58',1.05));
+ for(let i=0;i<14;i++){const f=frame(i/14),lampPos=f.p.clone().addScaledVector(f.right,(i%2?1:-1)*(tunnelRadius(i/14)-.5)).addScaledVector(f.up,2.3);box(root,iron,lampPos.x,lampPos.y,lampPos.z,.12,.28,.13);const flame=new THREE.Mesh(new THREE.SphereGeometry(.08,10,8),new THREE.MeshBasicMaterial({color:i%4?'#ffe1a1':'#9ddcd5'}));flame.position.copy(lampPos);root.add(flame);if(i%2===0){const light=new THREE.PointLight(i%4?'#ffd5a1':'#9cd8d0',14,18,1.4);light.position.copy(lampPos);root.add(light)}}root.add(new THREE.HemisphereLight('#a9c5cc','#6a6d58',1.05));
+ // Quartz grows in the wall pockets of the larger galleries.
+ const quartzMaterials=['#80bcb8','#aaa0cb','#8caecb'].map(color=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.3,roughness:.36,flatShading:true}));
+ for(let k=0;k<9;k++){const u=.1+k*.095,f=frame(u),side=k%2?1:-1;for(let j=0;j<4;j++){const h=.6+(j%3)*.25,m=new THREE.Mesh(new THREE.ConeGeometry(.15,h,6),quartzMaterials[k%3]);m.position.copy(f.p).addScaledVector(f.right,side*(tunnelRadius(u)-.65+j*.12)).addScaledVector(f.t,(j-1.5)*.24).addScaledVector(f.up,h/2+.18);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),f.up);root.add(m);}}
+ // Timber bridge beams carry the rails over one shallow natural ravine.
+ for(const side of [-.57,.57]){const beam=[];for(let j=0;j<=32;j++){const f=frame(.59+j/32*.08);beam.push(f.p.clone().addScaledVector(f.right,side).addScaledVector(f.up,-.1));}root.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(beam),64,.09,6,false),wood));}
  const cart=new THREE.Group();cart.name='Smooth automatic minecart';root.add(cart);box(cart,dark,0,.4,0,1.18,.18,1.75);box(cart,wood,0,.58,0,1,.1,1.55);
  for(const x of [-.56,.56]){box(cart,wood,x,.85,0,.09,.65,1.7);box(cart,iron,x,1.2,0,.1,.07,1.77)}for(const z of [-.8,.8]){box(cart,wood,0,.85,z,1.12,.65,.09);box(cart,iron,0,1.2,z,1.2,.07,.11)}
  const wheels=[];for(const x of [-.59,.59])for(const z of [-.54,.54]){const wheel=cylinder(cart,iron,x,.28,z,.22,.12);wheel.rotation.z=Math.PI/2;wheels.push(wheel);const hub=cylinder(cart,dark,x*1.1,.28,z,.085,.14);hub.rotation.z=Math.PI/2;}
  // Only transparent picture PNGs overhead. No text, signs, frames or word popups.
- const pictureRoot=new THREE.Group();root.add(pictureRoot);const boardFractions=[];function setWords(next){words=next.slice();for(const o of pictureRoot.children){o.material.map.dispose();o.material.dispose()}pictureRoot.clear();boardFractions.length=0;words.forEach((word,i)=>{const u=(i+.55)/words.length,pose=frame(u),texture=new THREE.Texture();const img=new Image();img.onload=()=>{texture.image=img;texture.needsUpdate=true};img.src=cardUrl(word.id);texture.colorSpace=THREE.SRGBColorSpace;const picture=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true,fog:false}));picture.name='Rail picture: '+word.id;picture.position.copy(pose.p).addScaledVector(pose.up,2.95).addScaledVector(pose.right,i%2?.24:-.24);picture.scale.set(1.55,1.55,1);pictureRoot.add(picture);boardFractions.push(u);});}setWords(words);
- let elapsed=0;const seat=new THREE.Vector3(),look=new THREE.Vector3();
- function update(dt,camera){elapsed+=dt;const distance=elapsed*1.5,u=(distance%length)/length,f=frame(u);cart.position.copy(f.p);cart.quaternion.setFromRotationMatrix(basis.makeBasis(f.right,f.up,f.t));for(const w of wheels)w.rotateY(dt*1.5/.22);
+ const pictureRoot=new THREE.Group();root.add(pictureRoot);
+ const speed=3.2,slotCount=Math.floor(length/(speed*17)),boardFractions=Array.from({length:slotCount},(_,i)=>(i+.55)/slotCount),pictures=[];
+ let elapsed=0,displayLap=-1;const seat=new THREE.Vector3(),look=new THREE.Vector3();
+ function assignPictures(lap){displayLap=lap;pictures.forEach((picture,i)=>{const word=words[(lap*slotCount+i)%words.length];picture.name='Rail picture: '+word.id;picture.userData.pictureId=word.id;const texture=new THREE.Texture(),img=new Image();texture.colorSpace=THREE.SRGBColorSpace;picture.material.map?.dispose();picture.material.map=texture;img.onload=()=>{texture.image=img;texture.needsUpdate=true};img.src=cardUrl(word.id);});}
+ function setWords(next){words=next.slice();for(const o of pictures){o.material.map?.dispose();o.material.dispose()}pictureRoot.clear();pictures.length=0;boardFractions.forEach((u,i)=>{const pose=frame(u),picture=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:true,fog:false}));picture.position.copy(pose.p).addScaledVector(pose.up,2.95).addScaledVector(pose.right,i%2?.24:-.24);picture.scale.set(1.55,1.55,1);pictureRoot.add(picture);pictures.push(picture)});assignPictures(0);}setWords(words);
+ function update(dt,camera){elapsed+=dt;const distance=elapsed*speed,lap=Math.floor(distance/length),u=(distance%length)/length,f=frame(u);if(lap!==displayLap)assignPictures(lap);cart.position.copy(f.p);cart.quaternion.setFromRotationMatrix(basis.makeBasis(f.right,f.up,f.t));for(const w of wheels)w.rotateY(dt*speed/.22);
   seat.copy(f.p).addScaledVector(f.t,-.18).addScaledVector(f.up,1.62);const ahead=frame(u+3.8/length);look.copy(ahead.p).addScaledVector(ahead.up,1.72);camera.up.copy(f.up);camera.position.copy(seat);camera.lookAt(look);camera.updateMatrixWorld(true);
-  return {lap:Math.floor(distance/length),passed:boardFractions.filter(x=>x<u).length,total:words.length,distance};
+  return {lap,passed:boardFractions.filter(x=>x<u).length,total:slotCount,distance};
  }
- return {root,curve,length,cart,get words(){return words},setWords,begin(){elapsed=0;root.visible=true},end(){root.visible=false},update};
+ return {root,curve,length,cart,speed,get words(){return words},pictureSpacing:length/slotCount,slotCount,setWords,begin(){elapsed=0;if(displayLap!==0)assignPictures(0);root.visible=true},end(){root.visible=false},update};
 }
 
 return {createRailway};
@@ -55790,45 +55839,80 @@ function createSearchRoom({scene,words,makeItem}){
 
 return {createSearchRoom};
 })();
+modules.cavefish=(()=>{
+const THREE=modules.three;
+
+// Soft sculpted cave fish, with separate animated forked tails and pearly skin.
+const templates=new Map();
+const palettes=[['#6bc6c1','#254f72','#e4f1d8','#77d2cf'],['#b494df','#574d91','#f1e4ec','#afa2e4'],['#eab16c','#aa6553','#fff0bc','#eea47c'],['#8ac9a3','#397979','#eff1c9','#a1dbbf'],['#e4a0bb','#8a659d','#f7e7e2','#c9abdf']];
+function createCaveFish(variant=0){
+ variant%=palettes.length;if(templates.has(variant))return templates.get(variant).clone(true);
+ const [mid,top,belly,finColor]=palettes[variant],root=new THREE.Group(),staticRoot=new THREE.Group();root.name='Sculpted cave fish';root.add(staticRoot);
+ const skin=new THREE.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:.36,metalness:.1,clearcoat:.6,clearcoatRoughness:.35}),fin=new THREE.MeshStandardMaterial({color:finColor,roughness:.45,side:THREE.DoubleSide}),white=new THREE.MeshStandardMaterial({color:'#fff8eb',roughness:.3}),dark=new THREE.MeshStandardMaterial({color:'#20354f',roughness:.24});
+ const bodyGeo=new THREE.SphereGeometry(1,32,20),colors=[],p=bodyGeo.attributes.position;
+ for(let i=0;i<p.count;i++){const y=p.getY(i),x=p.getX(i),z=p.getZ(i),c=new THREE.Color(mid);if(y>0)c.lerp(new THREE.Color(top),y*.8);else c.lerp(new THREE.Color(belly),-y*.83);const glint=.95+.05*Math.sin(x*35+y*22+z*13);c.multiplyScalar(glint);colors.push(...c.toArray());}bodyGeo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ const body=new THREE.Mesh(bodyGeo,skin);body.scale.set(.65,.35,.255);staticRoot.add(body);
+ function ball(material,x,y,z,sx,sy=sx,sz=sx){const m=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);staticRoot.add(m);return m;}
+ for(const side of [-1,1]){ball(white,.4,.095,side*.205,.108,.115,.052);ball(dark,.427,.101,side*.247,.061,.071,.023);ball(white,.443,.131,side*.265,.021,.022,.009);}
+ ball(fin,.623,-.035,0,.038,.045,.06);
+ function finMesh(points,material=fin){const shape=new THREE.Shape();points.forEach(([x,y],i)=>i?shape.lineTo(x,y):shape.moveTo(x,y));shape.closePath();const geo=new THREE.ExtrudeGeometry(shape,{depth:.025,bevelEnabled:true,bevelThickness:.012,bevelSize:.014,bevelSegments:2,steps:1});geo.translate(0,0,-.0125);return new THREE.Mesh(geo,material);}
+ const dorsal=finMesh([[-.36,.25],[-.26,.48],[-.08,.56],[.12,.4],[.27,.26]]);staticRoot.add(dorsal);
+ const lower=finMesh([[-.3,-.25],[-.23,-.46],[.03,-.31],[.2,-.25]]);staticRoot.add(lower);
+ for(const side of [-1,1]){const m=finMesh([[0,0],[-.24,-.2],[-.35,-.24],[-.27,-.02]]);m.position.set(.13,-.12,side*.22);m.rotation.y=side*.65;staticRoot.add(m);}
+ // The gill follows the curvature of the cheek on both sides.
+ for(const side of [-1,1]){const pts=[new THREE.Vector3(.29,.2,side*.2),new THREE.Vector3(.22,.03,side*.25),new THREE.Vector3(.28,-.14,side*.22)],gill=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),10,.009,5,false),fin);staticRoot.add(gill);}
+ const tail=new THREE.Group();tail.name='Animated forked fish tail';tail.position.x=-.52;const fan=finMesh([[0,0],[-.49,.37],[-.63,.32],[-.46,0],[-.63,-.32],[-.49,-.37]]);tail.add(fan);root.add(tail);
+ // Merge the fixed features by material. Eyes and fins do not add a draw per detail.
+ staticRoot.updateMatrixWorld(true);const buckets=new Map();staticRoot.traverse(o=>{if(!o.isMesh)return;let parts=buckets.get(o.material);if(!parts)buckets.set(o.material,parts=[]);const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(o.matrixWorld);parts.push(g);});staticRoot.clear();
+ for(const [material,parts] of buckets){const geometry=new THREE.BufferGeometry();for(const key of ['position','normal',...(material.vertexColors?['color']:[])]){const array=new Float32Array(parts.reduce((n,g)=>n+g.attributes[key].array.length,0));let at=0;for(const g of parts){array.set(g.attributes[key].array,at);at+=g.attributes[key].array.length;}geometry.setAttribute(key,new THREE.BufferAttribute(array,3));}parts.forEach(g=>g.dispose());staticRoot.add(new THREE.Mesh(geometry,material));}
+ templates.set(variant,root);return root.clone(true);
+}
+
+return {createCaveFish};
+})();
 modules.fishing=(()=>{
 const THREE=modules.three;
 
-const {surfaceTexture}=modules.surfaces;
+const {caveRockMaterial}=modules.caverock;
+const {createCaveFish}=modules.cavefish;
 
 // Side-on perspective into an underground lake: steer the hook, catch, then lift.
 function createFishing({scene,words,cardUrl,onCatch}){
  const root=new THREE.Group();root.name='Underground fishing grotto';root.position.set(210,0,0);root.visible=false;scene.add(root);
- const stone=new THREE.MeshStandardMaterial({color:'#718b91',map:surfaceTexture('rock'),bumpMap:surfaceTexture('rock'),bumpScale:.18,roughness:1});
+ const stone=caveRockMaterial('#718b91'),surfaceY=4,bedY=-6.2;
  const noise=n=>{let v=Math.sin(n*57.13)*47183.17;return v-Math.floor(v)};
  function rock(x,y,z,sx,sy,sz,i){const geo=new THREE.IcosahedronGeometry(1,1),a=geo.attributes.position;for(let j=0;j<a.count;j++){const v=new THREE.Vector3().fromBufferAttribute(a,j);v.multiplyScalar(.88+.21*noise(v.x*12+v.y*7+v.z*9+i));a.setXYZ(j,v.x,v.y,v.z)}geo.computeVertexNormals();const m=new THREE.Mesh(geo,stone);m.name='Natural lake rock';m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(noise(i)*.35,noise(i+10)*6,noise(i+3)*.35);root.add(m);return m;}
  // The lake and cave continue well beyond both sides of any supported viewport.
  // There are no vertical side panels, wooden banks or rectangular room walls.
- const bedGeo=new THREE.PlaneGeometry(90,35,90,25);bedGeo.rotateX(-Math.PI/2);const bedPos=bedGeo.attributes.position;for(let i=0;i<bedPos.count;i++){const x=bedPos.getX(i),z=bedPos.getZ(i);bedPos.setY(i,-.18+Math.sin(x*.71+z*.5)*.11+Math.cos(x*.4-z)*.08)}bedGeo.computeVertexNormals();const bed=new THREE.Mesh(bedGeo,stone);bed.name='Continuous uneven lake bed';root.add(bed);
- for(let i=0;i<63;i++){const x=-43+i*1.4;rock(x,1.5+noise(i)*1.5,-5.7-noise(i+1)*1.3,1.4+noise(i+2),2.1+noise(i+3)*1.7,1.1+noise(i+4),i);if(i%2===0)rock(x,5.8+noise(i+9),-6.1,2.1,2.4,1.5,i+100);}
+ const bedGeo=new THREE.PlaneGeometry(90,35,90,25);bedGeo.rotateX(-Math.PI/2);const bedPos=bedGeo.attributes.position;for(let i=0;i<bedPos.count;i++){const x=bedPos.getX(i),z=bedPos.getZ(i);bedPos.setY(i,bedY+Math.sin(x*.51+z*.35)*.3+Math.cos(x*.31-z)*.18)}bedGeo.computeVertexNormals();const bed=new THREE.Mesh(bedGeo,stone);bed.name='Continuous uneven lake bed';root.add(bed);
+ for(let i=0;i<63;i++){const x=-43+i*1.4;rock(x,1.5+noise(i)*1.5,-5.7-noise(i+1)*1.3,1.4+noise(i+2),2.1+noise(i+3)*1.7,1.1+noise(i+4),i);rock(x,-3.3+noise(i+8)*.7,-6.5-noise(i+1),2.1,3.2,1.7,i+300);if(i%2===0)rock(x,5.8+noise(i+9),-6.1,2.1,2.4,1.5,i+100);}
  // An unbroken ragged vault is cut away in front of the camera.
  const roof=new THREE.PlaneGeometry(90,14,80,12);roof.rotateX(Math.PI/2);const rp=roof.attributes.position;for(let i=0;i<rp.count;i++){const x=rp.getX(i),z=rp.getZ(i);rp.setY(i,8.3+Math.sin(x*.31)*.8+Math.cos(x*.91+z*.71)*.4)}roof.computeVertexNormals();const roofMesh=new THREE.Mesh(roof,stone);roofMesh.name='Wild cave lake vault';roofMesh.position.z=-4;root.add(roofMesh);
- const waterVolume=new THREE.Mesh(new THREE.BoxGeometry(90,4,22),new THREE.MeshStandardMaterial({color:'#257d8b',transparent:true,opacity:.11,depthWrite:false}));waterVolume.position.set(0,2,-7);waterVolume.name='Water continues beyond frame';root.add(waterVolume);
+ const waterVolume=new THREE.Mesh(new THREE.BoxGeometry(90,surfaceY-bedY,22),new THREE.MeshStandardMaterial({color:'#247c96',transparent:true,opacity:.11,depthWrite:false}));waterVolume.position.set(0,(surfaceY+bedY)/2,-7);waterVolume.name='Water continues beyond frame';root.add(waterVolume);root.userData.waterDepth=surfaceY-bedY;
+ const depthGeo=new THREE.PlaneGeometry(90,surfaceY-bedY,1,20),depthColors=[],depthPos=depthGeo.attributes.position;for(let i=0;i<depthPos.count;i++){const t=THREE.MathUtils.clamp((depthPos.getY(i)+(surfaceY-bedY)/2)/(surfaceY-bedY),0,1),c=new THREE.Color('#10263f').lerp(new THREE.Color('#4aa8b2'),Math.pow(t,1.4));depthColors.push(...c.toArray());}depthGeo.setAttribute('color',new THREE.Float32BufferAttribute(depthColors,3));const depth=new THREE.Mesh(depthGeo,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.36,depthWrite:false}));depth.name='Water darkens naturally with depth';depth.position.set(0,(surfaceY+bedY)/2,-4.8);root.add(depth);
  const surface=new THREE.Mesh(new THREE.PlaneGeometry(90,24,1,1),new THREE.MeshPhysicalMaterial({color:'#65c7ce',transparent:true,opacity:.24,roughness:.2,metalness:.2,depthWrite:false,side:THREE.DoubleSide}));surface.rotation.x=-Math.PI/2;surface.position.set(0,4,-7);root.add(surface);
  root.add(new THREE.HemisphereLight('#b9e8ef','#3f6869',1.45));for(const [x,c] of [[-9,'#a697e0'],[0,'#83d8e2'],[9,'#62d9c4']]){const light=new THREE.PointLight(c,24,21,1.4);light.position.set(x,5,1);root.add(light);}
- for(let i=0;i<95;i++)rock(-35+noise(i+250)*70,.04,-4+noise(i+300)*8,.18+noise(i+400)*.55,.12+noise(i+600)*.25,.25+noise(i+500)*.5,i+150);
- for(let i=0;i<32;i++){const x=-26+(i*3.13)%52,z=-3.6+noise(i)*1.2,g=new THREE.Group();g.position.set(x,.04,z);root.add(g);for(let j=0;j<3;j++){const c=new THREE.Mesh(new THREE.ConeGeometry(.1,.45+j*.18,5),new THREE.MeshStandardMaterial({color:i%2?'#82d8c6':'#b8a2df',emissive:i%2?'#286b61':'#554278',emissiveIntensity:.7}));c.position.set(j*.15,.22+j*.07,0);g.add(c)}}
+ for(let i=0;i<95;i++)rock(-35+noise(i+250)*70,bedY+.1,-4+noise(i+300)*8,.18+noise(i+400)*.55,.12+noise(i+600)*.25,.25+noise(i+500)*.5,i+150);
+ for(let i=0;i<32;i++){const x=-26+(i*3.13)%52,z=-3.6+noise(i)*1.2,g=new THREE.Group();g.position.set(x,bedY+.08,z);root.add(g);for(let j=0;j<3;j++){const c=new THREE.Mesh(new THREE.ConeGeometry(.1,.45+j*.18,5),new THREE.MeshStandardMaterial({color:i%2?'#82d8c6':'#b8a2df',emissive:i%2?'#286b61':'#554278',emissiveIntensity:.7}));c.position.set(j*.15,.22+j*.07,0);g.add(c)}}
  for(let i=0;i<52;i++){const tooth=new THREE.Mesh(new THREE.ConeGeometry(.15+noise(i)*.25,.6+noise(i+1)*1.7,7),stone);tooth.position.set(-37+i*1.45,7.8+Math.sin(i*.4)*.5,-3.3+noise(i)*1.2);tooth.rotation.z=Math.PI;root.add(tooth);}
+ // One stone draw for the bed, cliffs and vault, preserving their irregular relief.
+ root.updateMatrixWorld(true);const stoneParts=[];root.traverse(o=>{if(o.isMesh&&o.material===stone){const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(o.matrixWorld));stoneParts.push({g,o});}});const mergedStone=new THREE.BufferGeometry();for(const key of ['position','normal','uv']){const values=new Float32Array(stoneParts.reduce((n,p)=>n+p.g.attributes[key].array.length,0));let at=0;for(const p of stoneParts){values.set(p.g.attributes[key].array,at);at+=p.g.attributes[key].array.length;}mergedStone.setAttribute(key,new THREE.BufferAttribute(values,key==='uv'?2:3));}for(const p of stoneParts){p.o.parent.remove(p.o);p.g.dispose();}const stoneMesh=new THREE.Mesh(mergedStone,stone);stoneMesh.name='Deep irregular lake bed and rocky cavern';root.add(stoneMesh);
  // Fine suspended bubbles and an offscreen rod keep the scene alive.
- const bubbleG=new THREE.BufferGeometry(),bubblePoints=[];for(let i=0;i<65;i++)bubblePoints.push(-22+noise(i+740)*44,.3+noise(i+800)*3.2,-2+noise(i+900)*3);bubbleG.setAttribute('position',new THREE.Float32BufferAttribute(bubblePoints,3));root.add(new THREE.Points(bubbleG,new THREE.PointsMaterial({color:'#b8eeec',size:.035,transparent:true,opacity:.4,depthWrite:false})));
+ const bubbleG=new THREE.BufferGeometry(),bubblePoints=[];for(let i=0;i<65;i++)bubblePoints.push(-22+noise(i+740)*44,bedY+.5+noise(i+800)*9.1,-2+noise(i+900)*3);bubbleG.setAttribute('position',new THREE.Float32BufferAttribute(bubblePoints,3));root.add(new THREE.Points(bubbleG,new THREE.PointsMaterial({color:'#b8eeec',size:.035,transparent:true,opacity:.4,depthWrite:false})));
  const hook=new THREE.Group();hook.name='Player fishing hook';root.add(hook);const silver=new THREE.MeshStandardMaterial({color:'#e4e6d6',metalness:.65,roughness:.28}),hookPts=[];for(let i=0;i<=20;i++){let a=Math.PI+i/20*Math.PI*1.4;hookPts.push(new THREE.Vector3(Math.cos(a)*.12,Math.sin(a)*.12,0))}hook.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hookPts),24,.025,8,false),silver));const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.3,8),silver);shaft.position.set(-.12,.15,0);hook.add(shaft);
  const float=new THREE.Mesh(new THREE.SphereGeometry(.1,12,8),new THREE.MeshBasicMaterial({color:'#ffbe68'}));float.scale.y=1.6;root.add(float);
  const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,5.8,0),new THREE.Vector3(0,3.8,0)]),line=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:'#e7dfb4'}));root.add(line);
- const fishRoot=new THREE.Group();root.add(fishRoot);let fish=[],queue=[],held=null,caught=0,edge=15;const palette=['#65b9c5','#a58ad2','#dfa85f','#77c1a0','#cd94ad'];
- function addFish(word,i,fromEdge=false){const g=new THREE.Group();g.name='Word fish: '+word.id;const m=new THREE.MeshStandardMaterial({color:palette[i%5],roughness:.35,metalness:.08}),body=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),m);body.scale.set(.4,.25,.16);g.add(body);const tail=new THREE.Mesh(new THREE.ConeGeometry(.24,.32,3),m);tail.rotation.z=-Math.PI/2;tail.position.x=-.44;g.add(tail);for(const z of [-.14,.14]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.035,10,8),new THREE.MeshBasicMaterial({color:'#142e3c'}));eye.position.set(.23,.08,z);g.add(eye)}
-  const c=document.createElement('canvas');c.width=c.height=256;const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const p=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));p.position.set(0,.52,0);p.scale.set(.65,.65,1);g.add(p);const img=new Image();img.onload=()=>{const ct=c.getContext('2d');ct.fillStyle='#efe8cf';ct.beginPath();ct.arc(128,128,125,0,Math.PI*2);ct.fill();ct.drawImage(img,20,20,216,216);tex.needsUpdate=true};img.src=cardUrl(word.id);
-  const direction=i%2?1:-1;g.position.set(fromEdge?-direction*edge:-4.9+(i*2.7)%9.8,.85+(i%3)*.86,0);fishRoot.add(g);fish.push({g,word,dir:direction,speed:.52+(i%3)*.12,y:g.position.y,seed:i});
+ const fishRoot=new THREE.Group();root.add(fishRoot);let fish=[],queue=[],held=null,caught=0,edge=15;
+ function addFish(word,i,fromEdge=false){if(!word)return;const g=new THREE.Group();g.name='Word fish: '+word.id;const model=createCaveFish(i%5);g.add(model);const tail=model.getObjectByName('Animated forked fish tail');
+  const c=document.createElement('canvas');c.width=c.height=256;const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const p=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));p.position.set(0,1.15,0);p.scale.set(1.05,1.05,1);g.add(p);const img=new Image();img.onload=()=>{const ct=c.getContext('2d');ct.fillStyle='#efe8cf';ct.beginPath();ct.arc(128,128,125,0,Math.PI*2);ct.fill();const ratio=Math.min(216/img.width,216/img.height),w=img.width*ratio,h=img.height*ratio;ct.drawImage(img,(256-w)/2,(256-h)/2,w,h);tex.needsUpdate=true};img.src=cardUrl(word.id);
+  const direction=i%2?1:-1;g.position.set(fromEdge?-direction*edge:-4.9+(i*2.7)%9.8,[2.35,.8,-.85,-2.65,-4.4][i%5],0);fishRoot.add(g);fish.push({g,tail,word,dir:direction,speed:.52+(i%3)*.12,y:g.position.y,seed:i});
  }
  function begin(){root.visible=true;fishRoot.clear();fish=[];queue=words.slice().sort(()=>Math.random()-.5);caught=0;held=null;hook.position.set(0,3.8,0);for(let i=0;i<5;i++)addFish(queue.shift(),i)}
- function update(dt,time,keys,camera){camera.up.set(0,1,0);camera.position.set(210,5.4,12.7);camera.lookAt(210,2.3,0);camera.updateMatrixWorld(true);
-  const halfWindow=Math.tan(camera.fov*Math.PI/360)*13.2*camera.aspect;edge=Math.max(9,halfWindow+2);const hookLimit=Math.max(4.5,halfWindow-.8);
+ function update(dt,time,keys,camera){camera.up.set(0,1,0);camera.position.set(210,5.9,14.7);camera.lookAt(210,-1.2,0);camera.updateMatrixWorld(true);
+  const halfWindow=Math.tan(camera.fov*Math.PI/360)*16.4*camera.aspect;edge=Math.max(9,halfWindow+2);const hookLimit=Math.max(4.5,halfWindow-.8);
   const dx=(keys.has('ArrowRight')||keys.has('KeyD')?1:0)-(keys.has('ArrowLeft')||keys.has('KeyA')?1:0),dy=(keys.has('ArrowUp')||keys.has('KeyW')?1:0)-(keys.has('ArrowDown')||keys.has('KeyS')?1:0);
-  hook.position.x=THREE.MathUtils.clamp(hook.position.x+dx*dt*3,-hookLimit,hookLimit);hook.position.y=THREE.MathUtils.clamp(hook.position.y+dy*dt*2.5,.4,3.8);float.position.set(hook.position.x,4.03,0);const a=lineGeo.attributes.position;a.setXYZ(0,hook.position.x,5.8,0);a.setXYZ(1,hook.position.x-.12,hook.position.y+.3,0);a.needsUpdate=true;lineGeo.computeBoundingSphere();
-  for(const f of fish){if(f===held)continue;f.g.position.x+=f.dir*f.speed*dt;if(f.g.position.x>edge)f.g.position.x=-edge;if(f.g.position.x<-edge)f.g.position.x=edge;f.g.rotation.y=f.dir<0?Math.PI:0;f.g.position.y=f.y+Math.sin(time*1.6+f.seed)*.08;if(!held&&hook.position.y<3.25&&Math.abs(f.g.position.x-hook.position.x)<.45&&Math.abs(f.g.position.y-hook.position.y)<.27){held=f;}}
+  hook.position.x=THREE.MathUtils.clamp(hook.position.x+dx*dt*3,-hookLimit,hookLimit);hook.position.y=THREE.MathUtils.clamp(hook.position.y+dy*dt*3.4,bedY+.65,3.8);float.position.set(hook.position.x,4.03,0);const a=lineGeo.attributes.position;a.setXYZ(0,hook.position.x,5.8,0);a.setXYZ(1,hook.position.x-.12,hook.position.y+.3,0);a.needsUpdate=true;lineGeo.computeBoundingSphere();
+  for(const f of fish){f.tail.rotation.y=Math.sin(time*7+f.seed)*.32;f.tail.rotation.z=Math.sin(time*3+f.seed)*.05;if(f===held)continue;f.g.position.x+=f.dir*f.speed*dt;if(f.g.position.x>edge)f.g.position.x=-edge;if(f.g.position.x<-edge)f.g.position.x=edge;f.g.rotation.y=f.dir<0?Math.PI:0;f.g.position.y=f.y+Math.sin(time*1.6+f.seed)*.08;if(!held&&hook.position.y<3.25&&Math.abs(f.g.position.x-hook.position.x)<.56&&Math.abs(f.g.position.y-hook.position.y)<.32){held=f;}}
   if(held){held.g.position.set(hook.position.x,hook.position.y-.28,0);held.g.rotation.z=Math.sin(time*9)*.1;if(hook.position.y>=3.75){const f=held;held=null;fishRoot.remove(f.g);fish=fish.filter(v=>v!==f);caught++;onCatch(f.word,caught,words.length);if(queue.length)addFish(queue.shift(),caught+4,true);}}
   surface.material.opacity=.2+Math.sin(time)*.025;return {caught,total:words.length,held:held?.word||null,done:caught===words.length};
  }
@@ -55923,8 +56007,8 @@ function createMissingGrotto(parent){
  const lighting=new THREE.Group();lighting.name='Warm memory grotto lighting';lighting.visible=false;parent.add(lighting);lighting.add(new THREE.HemisphereLight('#fff0d8','#b9c9d0',.8));const key=new THREE.DirectionalLight('#fff2df',.6);key.position.set(-2,6,4);key.target.position.set(0,1,0);lighting.add(key,key.target);
  function layout(count){const rear=count===3?3:Math.ceil(count/2),front=count-rear,out=[];for(let i=0;i<rear;i++)out.push({x:(i-(rear-1)/2)*(rear===2?2:1.55),y:1.37,z:-1.02});for(let i=0;i<front;i++)out.push({x:(i-(front-1)/2)*(front===2?2:1.55),y:1.08,z:1.02});return out;}
  function pad(group,p){const disk=mesh(group,new THREE.CylinderGeometry(.57,.57,.018,32),'#fff0d7',p.x,p.y-.018,p.z);disk.name='Pale display pad';return disk;}
- function answer(word,index,group,p){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#fff0d9';ctx.beginPath();ctx.roundRect(2,2,508,124,24);ctx.fill();ctx.strokeStyle='#cba776';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#544d52';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 42px system-ui';ctx.fillText((index+1)+' · '+word.name,256,64,480);const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true}));sp.position.set(p.x,p.y+.16,p.z+.68);sp.scale.set(1.38,.345,1);sp.name='Light memory answer plaque';group.add(sp);return sp;}
- return {layout,pad,answer,lighting};
+
+ return {layout,pad,lighting};
 }
 
 return {createMissingGrotto};
@@ -55946,7 +56030,7 @@ const {createMissingGrotto}=modules.missinggrotto;
 function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardUrl,onSpeak,chime,onReward,setDestination,onOpen,onClose=()=>{},isPaused,canPlay}){
  const canvas=document.getElementById('world'),host=document.getElementById('game');
  const names={gems:'Память кристаллов',missing:'Чего не стало',lens:'Поиск с лупой',sort:'Сортировщики добычи',ride:'Вагонетка слов',fish:'Подземная рыбалка',beaver:'Скорпионы с карточками',maze:'Лабиринт'};
- const help={gems:'Запомни свет и повтори порядок кликами по кристаллам. Клавиши 1–6 тоже работают.',missing:'Рассмотри предметы. Когда один исчезнет, назови его и нажми на надпись у стола.',lens:'Ищи спрятанные предметы по всей пещере. Зажми лупу за ручку и перетаскивай. Колесо — масштаб, Q / R — сменить угол обзора.',sort:'Выбери груз на конвейере, затем контейнер. Клавиши 1–5 сортируют выбранный груз. Затор — три клика.',ride:'Вагонетка едет сама. Рассматривай картинки над рельсами и называй слова вслух.',fish:'Стрелки / WASD — двигать крючок. Зацепи рыбку с картинкой и подними её к поверхности. Назови улов.',beaver:'Скорпионы вылезают из нор с карточками. Нажимай только на картинки, подходящие к выбранному заданию.',maze:'Собери шесть картинок на Р в выбранной позиции, затем найди сундук. WASD — ходьба, H — подсказка, Esc — выход.'};
+ const help={gems:'Запомни свет и повтори порядок кликами по кристаллам. Клавиши 1–6 тоже работают.',missing:'Рассмотри предметы. Когда один исчезнет, назови его вслух и нажми «Назвал — проверить».',lens:'Ищи спрятанные предметы по всей пещере. Зажми лупу за ручку и перетаскивай. Колесо — масштаб, Q / R — сменить угол обзора.',sort:'Выбери груз на конвейере, затем контейнер. Клавиши 1–5 сортируют выбранный груз. Затор — три клика.',ride:'Вагонетка едет сама. Рассматривай картинки над рельсами и называй слова вслух.',fish:'Стрелки / WASD — двигать крючок. Зацепи рыбку с картинкой и подними её к поверхности. Назови улов.',beaver:'Скорпионы вылезают из нор с карточками. Нажимай только на картинки, подходящие к выбранному заданию.',maze:'Собери шесть картинок на Р в выбранной позиции, затем найди сундук. WASD — ходьба, H — подсказка, Esc — выход.'};
  const specs={gems:{cell:[24,14],entry:[24,16]},missing:{cell:[8,25],entry:[8,27]},lens:{cell:[24,29],entry:[24,31]},sort:{cell:[10,41],entry:[10,43]},ride:{cell:[19,42],entry:[20,42]},fish:{cell:[40,40],entry:[40,39]},beaver:{cell:[40,25],entry:[40,27]},maze:{cell:[11,20],entry:[12,20]}};
  const stations={},hitMeshes=[],root=new THREE.Group();root.name='Dungeon activities';scene.add(root);
  const ray=new THREE.Raycaster(),aim=new THREE.Vector2(),keys=new Set();let mode=null,s=null,lastPoint=null;
@@ -55999,8 +56083,8 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
  const glow=mesh(g,new THREE.RingGeometry(.5,.57,40),new THREE.MeshBasicMaterial({color:'#fff1ad',transparent:true,opacity:0,depthWrite:false}),0,.01,0);glow.rotation.x=-Math.PI/2;g.userData.glow=glow;
  g.userData.face=face;gems.stones.push(g);
  });
- // What disappeared: actual models and four stone answer plaques on the table edge.
- const missing=station('missing');missing.stage=createMissingGrotto(missing.g);missing.count=4;missing.objects=[];missing.answers=[];missing.roundRoot=new THREE.Group();missing.g.add(missing.roundRoot);
+ // What disappeared: objects only, without names or answer plaques.
+ const missing=station('missing');missing.stage=createMissingGrotto(missing.g);missing.count=4;missing.objects=[];missing.roundRoot=new THREE.Group();missing.g.add(missing.roundRoot);
  // A separate physical search chamber. Objects start invisible.
  const lens=station('lens');const searchRoom=createSearchRoom({scene,words:items,makeItem:id=>wordObject(WORD_DECK.find(w=>w.id===id))});lens.objects=searchRoom.objects;
  const magnifier=createMagnifier({camera,renderer,scene,canvas,isPaused});lens.glass=magnifier.root;lens.aim=magnifier.aim;
@@ -56116,10 +56200,11 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
  function replay(){s.phase='demo';s.index=0;s.flash=-1;s.input=0;s.timer=.6;memoryActions();status('Запомни порядок свечения…');progress('Для запоминания: '+s.sequence.length);}
  function gemInput(i){if(s.phase!=='input')return;if(i!==s.sequence[s.input]){s.phase='retry';status('Попробуй ещё раз — покажем ту же последовательность.');memoryActions();return}s.flash=i;s.timer=.25;s.input++;status('Верно: '+s.input+' / '+s.sequence.length);if(s.input===s.sequence.length){s.phase='complete';chime();pay({crystal:1});status('Порядок повторён! Выбери новую комбинацию.');memoryActions();}}
  function missingControls(){actions();for(let n=3;n<=6;n++)action(n+(n<5?' предмета':' предметов')+(missing.count===n?' ✓':''),()=>{missing.count=n;s.round=0;missingRound()});if(s.phase==='observe')action('Я запомнил — спрятать',hideObject);}
- function missingRound(){s.round++;s.phase='observe';s.timer=7;missing.roundRoot.clear();missing.objects=[];missing.answers=[];s.words=deck().slice().sort(()=>Math.random()-.5).slice(0,missing.count);s.absent=Math.floor(Math.random()*s.words.length);
-  const places=missing.stage.layout(s.words.length);s.words.forEach((w,i)=>{const p=places[i],o=wordObject(w);if(END_WORDS.some(v=>v.id===w.id))o.userData.pictureId=w.id;o.position.set(p.x,p.y,p.z);o.scale.setScalar(.46);missing.stage.pad(missing.roundRoot,p);missing.roundRoot.add(o);missing.objects.push(o);const t=missing.stage.answer(w,i,missing.roundRoot,p);clickable(t,{id:'missing',index:i});missing.answers.push(t);t.visible=false});missingControls();status('Рассмотри предметы: '+s.words.length+'.');progress('Раунд '+s.round+' / 5');}
- function hideObject(){if(s.phase!=='observe')return;s.phase='hide';s.timer=.9;progress('Раунд '+s.round+' / 5 · выбираем ответ');missingControls();missing.objects.forEach(o=>o.visible=false);status('Что-то исчезает…')}
- function missingInput(i){if(s.phase!=='guess')return;if(i>=s.words.length)return;if(i!==s.absent){status('Посмотри внимательнее: какого предмета нет на столе?');return}missing.objects[s.absent].visible=true;s.phase='complete';status('Верно! Не стало: '+s.words[i].name+'. Назови предмет.');chime();actions();if(s.round>=5){pay({crystal:1,iron:2});action('Сыграть снова',()=>start('missing'))}else action('Следующий раунд',missingRound)}
+ function missingRound(){s.round++;s.phase='observe';s.timer=7;missing.roundRoot.clear();missing.objects=[];s.words=deck().slice().sort(()=>Math.random()-.5).slice(0,missing.count);s.absent=Math.floor(Math.random()*s.words.length);
+  const places=missing.stage.layout(s.words.length);s.words.forEach((w,i)=>{const p=places[i],o=wordObject(w);if(END_WORDS.some(v=>v.id===w.id))o.userData.pictureId=w.id;o.position.set(p.x,p.y,p.z);o.scale.setScalar(.46);missing.stage.pad(missing.roundRoot,p);missing.roundRoot.add(o);missing.objects.push(o);o.userData.memoryWord=w.id});missingControls();status('Рассмотри предметы: '+s.words.length+'.');progress('Раунд '+s.round+' / 5');}
+ function hideObject(){if(s.phase!=='observe')return;s.phase='hide';s.timer=.9;progress('Раунд '+s.round+' / 5 · назови предмет');missingControls();missing.objects.forEach(o=>o.visible=false);status('Что-то исчезает…')}
+ function checkMissing(){if(s.phase!=='guess')return;missing.objects[s.absent].visible=true;s.phase='complete';status('Проверь себя: исчезнувший предмет снова на столе.');chime();actions();if(s.round>=5){pay({crystal:1,iron:2});action('Сыграть снова',()=>start('missing'))}else action('Следующий раунд',missingRound)}
+
  const kinds=[{kind:0,name:'Камень',color:'#899693'},{kind:1,name:'Рубин',color:'#ce4260'},{kind:2,name:'Изумруд',color:'#44ad81'},{kind:3,name:'Аметист',color:'#a280cd'},{kind:4,name:'Металл',color:'#c6d4d7'}];
  function spawnCargo(){if(!s.bag?.length)s.bag=kinds.slice().sort(()=>Math.random()-.5);const type=s.phase==='practice'?kinds[s.next%5]:s.bag.shift(),g=specimen(sort.cargoRoot,type.kind,type.color,s.next);g.userData.sortKind=type.kind;g.position.set(-3.65,1.14,0);g.traverse(o=>{if(o.isMesh)clickable(o,{id:'sort',cargo:s.next})});s.cargo.push({id:s.next++,g,x:-3.65,type});}
  function sortReady(){actions();status('1. Нажми на груз. 2. Нажми на подходящий контейнер или клавишу 1–5. Лента пока стоит.');progress('Готов к работе');action('Потренироваться',()=>{s.phase='practice';s.cargo=[];sort.cargoRoot.clear();spawnCargo();s.cargo[0].x=0;s.cargo[0].g.position.x=0;status('Выбери единственный груз на ленте, затем его контейнер. Времени сколько угодно.');});action('Начать смену · 60 с',startSort);}
@@ -56145,15 +56230,15 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
   if(!mode){const hits=ray.intersectObjects(Object.values(stations).map(st=>st.hit),false);if(hits.length){const id=hits[0].object.userData.station;if(player.distanceTo(stations[id].g.position)<4){start(id);return true}}return false}
   if(mode==='fish'||mode==='lens'||mode==='ride')return true;if(mode==='beaver')s.strike=.28;
   const hits=ray.intersectObjects(hitMeshes.filter(o=>inScene(o)&&o.userData.activityAction?.id===mode),false).filter(h=>h.object.visible);
-  if(hits.length){const a=hits[0].object.userData.activityAction;if(mode==='gems')gemInput(a.index);if(mode==='missing')missingInput(a.index);if(mode==='beaver')beaverHit(a.index);if(mode==='sort'){if(a.jam)jamHit();else if(a.bin!==undefined)dispatch(a.bin);else{s.selected=a.cargo;status('Груз выбран — нажми на контейнер.')}}}return mode!=='maze';
+  if(hits.length){const a=hits[0].object.userData.activityAction;if(mode==='gems')gemInput(a.index);if(mode==='beaver')beaverHit(a.index);if(mode==='sort'){if(a.jam)jamHit();else if(a.bin!==undefined)dispatch(a.bin);else{s.selected=a.cargo;status('Груз выбран — нажми на контейнер.')}}}return mode!=='maze';
  }
  function key(e){if(!mode)return false;keys.add(e.code);if(e.code==='Escape'){stop();return true}if(s.speech){e.preventDefault();if(!e.repeat&&(e.code==='Space'||e.code==='Enter'))continueWord();return true}if(e.repeat)return mode!=='maze';if(mode==='maze'){if(e.code==='KeyH'){mazeHint();return true}return false}
-  e.preventDefault();if(mode==='lens'&&(e.code==='KeyQ'||e.code==='KeyR'))s.pov=(s.pov+1)%3;if(mode==='beaver'&&/^Digit[1-6]$/.test(e.code))beaverHit(+e.code.at(-1)-1);if(mode==='gems'&&/^Digit[1-6]$/.test(e.code))gemInput(+e.code.at(-1)-1);if(mode==='missing'&&/^Digit[1-6]$/.test(e.code))missingInput(+e.code.at(-1)-1);if(mode==='sort'&&/^Digit[1-5]$/.test(e.code))dispatch(+e.code.at(-1)-1);return true;
+  e.preventDefault();if(mode==='lens'&&(e.code==='KeyQ'||e.code==='KeyR'))s.pov=(s.pov+1)%3;if(mode==='beaver'&&/^Digit[1-6]$/.test(e.code))beaverHit(+e.code.at(-1)-1);if(mode==='gems'&&/^Digit[1-6]$/.test(e.code))gemInput(+e.code.at(-1)-1);if(mode==='missing'&&['Space','Enter'].includes(e.code))checkMissing();if(mode==='sort'&&/^Digit[1-5]$/.test(e.code))dispatch(+e.code.at(-1)-1);return true;
  }
  window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
  function update(dt,time){if(!mode||isPaused())return;if(!s.speech&&(mode!=='sort'||s.phase==='running'))s.time+=dt;hud.hidden=false;document.getElementById('interaction').hidden=true;cameraFor(mode,dt);
   if(mode==='gems'){s.timer-=dt;if(s.phase==='demo'&&s.timer<=0){if(s.flash!==-1){s.flash=-1;s.index++;s.timer=.3}else if(s.index<s.sequence.length){s.flash=s.sequence[s.index];s.timer=.85}else{s.phase='input';s.input=0;status('Твоя очередь. Повтори порядок.')}}else if(s.phase==='input'&&s.flash!==-1&&s.timer<=0)s.flash=-1;gems.stones.forEach((o,i)=>{o.userData.mainMaterial.emissiveIntensity=i===s.flash?1.2:0;o.userData.glow.material.opacity=i===s.flash?.9:0;o.scale.setScalar(i===s.flash?1.08:1);});}
-  if(mode==='missing'){s.timer-=dt;if(s.phase==='observe'){progress('Раунд '+s.round+' / 5 · запоминаем '+Math.max(0,Math.ceil(s.timer))+' с');if(s.timer<=0)hideObject()}else if(s.phase==='hide'&&s.timer<=0){s.phase='guess';missing.objects.forEach((o,i)=>o.visible=i!==s.absent);missing.answers.forEach(t=>t.visible=true);status('Какого предмета не стало? Назови и выбери надпись.')}}
+  if(mode==='missing'){s.timer-=dt;if(s.phase==='observe'){progress('Раунд '+s.round+' / 5 · запоминаем '+Math.max(0,Math.ceil(s.timer))+' с');if(s.timer<=0)hideObject()}else if(s.phase==='hide'&&s.timer<=0){s.phase='guess';missing.objects.forEach((o,i)=>o.visible=i!==s.absent);status('Назови, какого предмета не стало. Затем проверь себя.');action('Назвал — проверить',checkMissing)}}
   if(mode==='lens'){
  for(const o of lens.objects){const pos=o.g.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,.55,0)),near=magnifier.contains(pos);
  o.g.visible=near||s.found.has(o.w.id);o.g.scale.setScalar(.72);
