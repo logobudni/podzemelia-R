@@ -29,6 +29,15 @@ dialog{color:var(--cream);background:#122c31;border:1px solid #cbba825c;border-r
 #activityWordPosition{margin-top:9px;padding:7px 10px;border:1px solid #aebf9466;border-radius:7px;background:#1f3b3e;color:#f0dfb1;font:11px system-ui;max-width:100%}#activityWordPosition[hidden]{display:none}
 
 .scorpion-settings{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:10px 0}.scorpion-settings[hidden]{display:none}.scorpion-settings label{display:grid;gap:4px;font:11px system-ui;color:#d5dfcc}.scorpion-settings select{background:#1f3b3e;color:#f0dfb1;border:1px solid #aebf9466;border-radius:7px;padding:7px 10px;font:11px system-ui}.scorpion-settings small{flex-basis:100%;font:10px/1.5 system-ui;color:#b8cdbf}
+.web-sequence{display:flex;align-items:center;gap:7px;margin:12px 0;max-width:100%;overflow-x:auto;padding:3px 1px 5px}
+.web-sequence[hidden]{display:none}
+.web-sequence-step{position:relative;display:grid;place-items:center;flex:0 0 62px;height:66px;border:1px solid #718b8b88;border-radius:12px;background:#edf0e3;transition:border-color .2s,opacity .2s}
+.web-sequence-step:not(:last-child)::after{content:'›';position:absolute;right:-8px;top:21px;color:#c4cbb7;font-size:18px}
+.web-sequence-step img{width:50px;height:50px;object-fit:contain}
+.web-sequence-step b{position:absolute;left:3px;top:1px;font:10px system-ui;color:#405b5b}
+.web-sequence-step.reached{opacity:.5;border-color:#96cfb5}
+.web-sequence-step.next{border:3px solid #f1d59a;box-shadow:0 0 13px #ecd18d33}
+@media(max-width:700px){.web-sequence{gap:5px;margin:7px 0}.web-sequence-step{flex-basis:38px;height:43px;border-radius:8px}.web-sequence-step img{width:32px;height:32px}.web-sequence-step b{font-size:8px}.web-sequence-step:not(:last-child)::after{right:-6px;top:12px;font-size:12px}}
 </style>
 </head>
 <body>
@@ -54667,6 +54676,8 @@ const ROOMS=[
  {name:'Зал древнего алтаря',rect:[13,0,33,18]},
  {name:'Рудная шахта',rect:[3,37,16,46]},
  {name:'Подземное озеро',rect:[32,35,47,47]},
+ {name:'Грот шёлковой паутины',rect:[50,18,68,46]},
+ {name:'Зеркальный грот',rect:[50,-18,68,14]},
  {name:'Лабиринт забытых ходов',rect:[MAZE_LAYOUT.minX,MAZE_LAYOUT.minZ,MAZE_LAYOUT.maxX,MAZE_LAYOUT.maxZ],maze:true},
 ];
 const floor=new Set();
@@ -54674,6 +54685,8 @@ const fill=([x0,z0,x1,z1])=>{for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++)floor
 ROOMS.forEach((r,i)=>{if(r.maze)return;const [a,b,c,d]=r.rect;for(let x=a;x<=c;x++)for(let z=b;z<=d;z++){const nx=(x-(a+c)/2)/((c-a)/2+.4),nz=(z-(b+d)/2)/((d-b)/2+.4);if(i===0||i===4||i===5||nx*nx+nz*nz<1.17)floor.add(`${x},${z}`)}});
 // Long bends, junctions and a northern loop: each branch leads somewhere.
 [[39,31,41,37],[15,41,23,43],[23,32,25,40],[12,28,18,30],[10,28,12,34],[10,32,24,34],[30,27,37,29],[32,20,34,28],[25,19,34,21],[23,14,25,25],[15,17,24,19],[15,10,17,19]].forEach(fill);
+// Two new natural grottoes beyond the city, linked by walkable rock tunnels.
+[[46,25,51,27],[58,13,60,19]].forEach(fill);
 // A deterministic maze of actual walkable tunnels, connected to the main dungeon.
 const MAZE_CELLS=new Set();
 const mazeStack=[MAZE_LAYOUT.exit.slice()],mazeSeen=new Set([MAZE_LAYOUT.exit.join(',')]);let mazeSeed=93;
@@ -54701,6 +54714,7 @@ for(let x=7;x<=9;x++)for(let z=24;z<=26;z++)obstacles.add(`${x},${z}`);
 for(let x=8;x<=12;x++)obstacles.add(`${x},41`);
 for(let x=8;x<=12;x++)obstacles.add(`${x},42`);
 for(let x=39;x<=41;x++)for(let z=24;z<=26;z++)obstacles.add(`${x},${z}`);
+for(const z of [-7,25])for(let x=56;x<=62;x++)obstacles.add(`${x},${z}`);
 const wallRects=[];
 function clearWallColliders(){wallRects.length=0;}
 function registerWallCollider(r){wallRects.push({...r});}
@@ -55594,7 +55608,7 @@ function cylinder(p,c,x,y,z,r,h,metal=false){let m=new THREE.Mesh(cylG,mat(c,met
 function orb(p,m,x,y,z,sx,sy=sx,sz=sx){const o=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);p.add(o);return o;}
 const rand=(x,z)=>{let n=Math.sin(x*127.1+z*311.7)*43758.5453;return n-Math.floor(n)};
 function inHall(x,z){return x>=13&&x<=33&&z>=0&&z<=18}
-function height(x,z){if(inHall(x,z))return 9+Math.sqrt(Math.max(0,17.4**2-((x-23)*CELL)**2));const r=roomAt(W(x),W(z));return r.includes('озеро')?11:r.includes('город')?14:r.includes('сокровищ')?11:r.includes('хранителей')?7:r.includes('грот')?7:3.7}
+function height(x,z){if(inHall(x,z))return 9+Math.sqrt(Math.max(0,17.4**2-((x-23)*CELL)**2));const r=roomAt(W(x),W(z));return r.includes('паутины')?10:r.includes('Зеркальный')?11:r.includes('озеро')?11:r.includes('город')?14:r.includes('сокровищ')?11:r.includes('хранителей')?7:r.includes('грот')?7:3.7}
 // Merge static props by material, leaving water, flames, instancing and hitboxes intact.
 function batchStatic(root){
  root.updateMatrixWorld(true);const bins=new Map();
@@ -55623,9 +55637,9 @@ function buildWorld(scene){
  createCaveShell({dungeon,height,inHall});
  // Wall-mounted lanterns: no pole or fixture occupies a walking lane.
  function torch(cx,cz,blue=false,color=null){let best=null;for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]])for(let k=1;k<18;k++){if(!isFloor(cx+dx*k,cz+dz*k)){if(!best||k<best.k)best={dx,dz,k};break}}if(!best)return;const {dx,dz,k}=best,x=W(cx+dx*k)-dx*(CELL/2+.1),z=W(cz+dz*k)-dz*(CELL/2+.1),g=new THREE.Group();g.position.set(x,0,z);dungeon.add(g);const c=color||(blue?'#8fdad9':'#ffd18a');block(g,'#695e4a',0,1.9,0,.2,.4,.14,true);const f=new THREE.Mesh(new THREE.SphereGeometry(1,10,8),new THREE.MeshBasicMaterial({color:c}));f.position.set(-dx*.16,2.1,-dz*.16);f.scale.set(.075,.17,.075);g.add(f);flames.push(f);return new THREE.Vector3(x-dx*.3,2,z-dz*.3);}
- [[23,42],[25,38],[23,35],[25,32],[17,29],[12,32],[24,22],[26,19],[24,16],[33,27],[35,25],[40,24]].forEach((v,i)=>torch(...v,i%3===1));
+ [[23,42],[25,38],[23,35],[25,32],[17,29],[12,32],[24,22],[26,19],[24,16],[33,27],[35,25],[40,24],[48,26],[59,16],[59,28],[59,-4]].forEach((v,i)=>torch(...v,i%3===1));
  for(const [x,z,c] of [[5,23,'#75d9bd'],[44,24,'#99b7ed']]){const p=torch(x,z,false,c);if(p){const l=new THREE.PointLight(c,10,11,1.5);l.position.copy(p);scene.add(l)}}
- for(const [x,z,c,power] of [[24,42,'#ffd3a0',14],[24,29,'#e6bb88',22],[8,26,'#ffe6c1',14],[40,25,'#81c9e6',42],[24,19,'#ecba80',12]]){let l=new THREE.PointLight(c,power,24,1.3);l.position.set(W(x),3,W(z));scene.add(l)}
+ for(const [x,z,c,power] of [[24,42,'#ffd3a0',14],[24,29,'#e6bb88',22],[8,26,'#ffe6c1',14],[40,25,'#81c9e6',42],[24,19,'#ecba80',12],[59,27,'#c3d6e5',32],[59,-5,'#d7c7ed',32],[59,16,'#bdccd9',12]]){let l=new THREE.PointLight(c,power,24,1.3);l.position.set(W(x),3,W(z));scene.add(l)}
  function mushroom(x,z,scale=1){let g=new THREE.Group();g.position.set(W(x),0,W(z));g.scale.setScalar(scale);dungeon.add(g);cylinder(g,'#8aaba1',0,.7,0,.12,1.4);let cap=new THREE.Mesh(new THREE.SphereGeometry(1,16,10,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:'#69b4ab',emissive:'#367b79',emissiveIntensity:.75,roughness:.7,side:THREE.DoubleSide}));cap.position.y=1.4;cap.scale.set(.9,.48,.9);g.add(cap);for(let j=0;j<7;j++){let a=j*2.4;let m=new THREE.Mesh(new THREE.SphereGeometry(.055,6,6),new THREE.MeshBasicMaterial({color:'#c8f1ba'}));m.position.set(Math.sin(a)*.5,1.77,Math.cos(a)*.5);g.add(m)}}
  [[4,23,1.7],[4,28,1.8],[11,24,1.3],[8,30,1.2],[45,30,1.4]].forEach(v=>mushroom(...v));
  // A small original underground city, with streets between solid house footprints.
@@ -55685,7 +55699,7 @@ function initMining({scene,camera,player,toast,chime,setDestination,setLook,soun
  function cube(parent,material,x,y,z,w,h,d){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);parent.add(o);return o}
  const cells=[[5,39,'coal'],[5,42,'coal'],[5,45,'iron'],[8,38,'iron'],[11,38,'iron'],[14,38,'copper'],[15,40,'copper'],[15,45,'copper'],[8,45,'crystal'],[11,45,'crystal'],[4,40,'coal'],[13,38,'iron'],[4,44,'crystal'],[14,45,'copper']];
  // Deposits line room edges throughout the dungeon; never fill narrow passages.
- const protectedPlaces=[[24,44],[24,16],[8,27],[24,31],[10,43],[20,42],[40,39],[40,27],[12,20]],typesOrder=['copper','coal','crystal','iron'];
+ const protectedPlaces=[[24,44],[24,16],[8,27],[24,31],[10,43],[20,42],[40,39],[40,27],[12,20],[59,27],[59,-5],[59,16]],typesOrder=['copper','coal','crystal','iron'];
  for(const [ri,room] of ROOMS.entries()){if(room.maze||ri===5)continue;const [a,b,c,d]=room.rect,candidates=[];for(let x=a;x<=c;x++)for(let z=b;z<=d;z++){if(!floor.has(`${x},${z}`)||obstacles.has(`${x},${z}`)||!canStand(W(x),W(z)))continue;const nearWall=[[1,0],[-1,0],[0,1],[0,-1]].filter(([dx,dz])=>!floor.has(`${x+dx},${z+dz}`)).length;if(nearWall!==1||protectedPlaces.some(([px,pz])=>Math.hypot(x-px,z-pz)<3.2))continue;candidates.push([x,z]);}
   candidates.sort((v,w)=>Math.sin(v[0]*73+v[1]*31)-Math.sin(w[0]*73+w[1]*31));let added=0;for(const [x,z] of candidates){if(cells.some(([px,pz])=>Math.hypot(x-px,z-pz)<3.1))continue;cells.push([x,z,typesOrder[(ri+added)%4]]);if(++added>=5)break;}
  }
@@ -56016,6 +56030,97 @@ function createMissingGrotto(parent){
 
 return {createMissingGrotto};
 })();
+modules.cavepuzzles=(()=>{
+const THREE=modules.three;
+const {caveRockMaterial}=modules.caverock;
+const {WORD_DECK}=modules.items;
+
+const sphere=new THREE.SphereGeometry(1,16,12),up=new THREE.Vector3(0,1,0);
+function shuffled(input){const a=input.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function part(parent,geometry,material,x,y,z,sx=1,sy=sx,sz=sx){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m;}
+function mergeStatic(group){
+ group.updateMatrixWorld(true);const inverse=new THREE.Matrix4().copy(group.matrixWorld).invert(),bins=new Map(),old=[];
+ group.traverse(o=>{if(!o.isMesh||o.isInstancedMesh)return;const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse,o.matrixWorld));if(!bins.has(o.material))bins.set(o.material,[]);bins.get(o.material).push(g);old.push(o);});
+ for(const o of old)o.removeFromParent();for(const [material,parts] of bins){const geo=new THREE.BufferGeometry();for(const name of ['position','normal','uv']){if(!parts.every(g=>g.attributes[name]))continue;const a=parts.flatMap(g=>Array.from(g.attributes[name].array));geo.setAttribute(name,new THREE.Float32BufferAttribute(a,parts[0].attributes[name].itemSize));}geo.computeBoundingSphere();group.add(new THREE.Mesh(geo,material));parts.forEach(g=>g.dispose());}
+}
+function silk(parent,points,color='#afcdd4',opacity=.5){const geometry=new THREE.BufferGeometry().setFromPoints(points),line=new THREE.Line(geometry,new THREE.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}));parent.add(line);return line;}
+function disposeTree(group){group.traverse(o=>{o.geometry?.dispose();if(o.material&&!o.material.userData.worldMappedStone&&!o.material.userData.puzzleShared){o.material.map?.dispose();o.material.dispose();}});group.clear();}
+
+// Small, readable cave ornaments are merged by material; they add no point lights.
+function grottoDecor(parent,kind){
+ const decor=new THREE.Group();decor.name=kind==='web'?'Silk grotto rock arch and mushrooms':'Mirror grotto quartz alcoves';parent.add(decor);
+ const stone=caveRockMaterial(kind==='web'?'#9ca8a7':'#9eabb5'),stem=new THREE.MeshStandardMaterial({color:'#e4cfb0',roughness:.8}),cap=new THREE.MeshStandardMaterial({color:kind==='web'?'#ab9dd1':'#9ebfd2',roughness:.55,emissive:'#6d7897',emissiveIntensity:.13}),crystal=new THREE.MeshStandardMaterial({color:kind==='web'?'#9accc5':'#bcb5de',roughness:.23,metalness:.15,emissive:'#7ea8bc',emissiveIntensity:.18});
+ for(let i=0;i<15;i++){const a=i/14*Math.PI,x=Math.cos(a)*6.35,y=.25+Math.sin(a)*7.1;const rock=part(decor,new THREE.IcosahedronGeometry(1,1),stone,x,y,-1.15,1.08,.88,.72);rock.rotation.set(i*.3,i*.7,i*.4);}
+ for(const side of [-1,1])for(let i=0;i<4;i++){const x=side*(5.7+i%2*.5),z=-.1+i*.33,s=.55+i%3*.2;part(decor,new THREE.CylinderGeometry(.1,.14,.8,10),stem,x,.4*s,z,s,s,s);part(decor,new THREE.SphereGeometry(1,16,8,0,Math.PI*2,0,Math.PI/2),cap,x,.76*s,z,.6*s,.3*s,.6*s);}
+ for(const side of [-1,1])for(let i=0;i<7;i++){const m=part(decor,new THREE.OctahedronGeometry(1),crystal,side*(5.55+i%3*.24),.4+i%3*.18,-.9,.13,.55+i%3*.18,.15);m.rotation.z=side*(i%3)*.17;}
+ mergeStatic(decor);return decor;
+}
+function picture(parent,word,cardUrl,size=1.12){
+ const c=document.createElement('canvas');c.width=c.height=384;const ctx=c.getContext('2d');const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+ const material=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:true}),sprite=new THREE.Sprite(material);sprite.scale.set(size,size,1);sprite.name='User cave picture: '+word.id;sprite.userData.pictureId=word.id;parent.add(sprite);
+ const image=new Image();image.onload=()=>{const scale=Math.min(340/image.width,340/image.height),w=image.width*scale,h=image.height*scale;ctx.clearRect(0,0,384,384);ctx.drawImage(image,(384-w)/2,(384-h)/2,w,h);texture.needsUpdate=true;};image.src=cardUrl(word.id);return sprite;
+}
+function puzzleView(parent,camera,{width=900,height=700,hudHeight=220}={}){
+ const usable=Math.max(height*.46,height-hudHeight-24),vFov=camera.fov*Math.PI/180,dist=Math.max(9,12.9/(2*Math.tan(vFov/2)*camera.aspect),8.2/(2*Math.tan(vFov/2))*(height/usable));
+ const centre=parent.getWorldPosition(new THREE.Vector3());camera.up.set(0,1,0);camera.position.copy(centre).add(new THREE.Vector3(.5,3.8+dist*.09,dist));camera.lookAt(centre.clone().add(new THREE.Vector3(0,3.35,0)));camera.setViewOffset(width,height,0,hudHeight/2,width,height);camera.updateMatrixWorld(true);
+}
+
+function createSpider(parent){
+ const root=new THREE.Group(),body=new THREE.Group();root.name='Friendly walking silk spider';parent.add(root);root.add(body);
+ const shell=new THREE.MeshStandardMaterial({color:'#7774b1',roughness:.36,metalness:.15}),head=new THREE.MeshStandardMaterial({color:'#9b98cb',roughness:.46}),gold=new THREE.MeshStandardMaterial({color:'#f1dcb0',roughness:.45}),white=new THREE.MeshStandardMaterial({color:'#fff4da',roughness:.3}),black=new THREE.MeshStandardMaterial({color:'#243e50',roughness:.25});
+ part(body,sphere,shell,0,-.17,.1,.24,.31,.2);part(body,sphere,head,0,.2,.13,.19,.18,.16);
+ for(const x of [-.085,.085]){part(body,sphere,white,x,.275,.26,.08,.095,.045);part(body,sphere,black,x,.29,.298,.041,.05,.024);part(body,sphere,white,x-.012,.314,.32,.014);part(body,sphere,gold,x*.6,.08,.25,.043);}
+ for(let i=0;i<5;i++){const a=i*2.4;part(body,sphere,gold,Math.sin(a)*.12,-.2+Math.cos(a)*.13,.285,.025,.032,.016);}
+ mergeStatic(body);
+ const legs=new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1,1,8),head,16),joints=new THREE.InstancedMesh(sphere,head,8);legs.name='Eight moving two-segment spider legs';joints.name='Spider leg joints';legs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);joints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);legs.frustumCulled=joints.frustumCulled=false;root.add(legs,joints);
+ const matrix=new THREE.Matrix4(),q=new THREE.Quaternion(),scale=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+ function bone(i,p1,p2){const delta=p2.clone().sub(p1);q.setFromUnitVectors(up,delta.clone().normalize());matrix.compose(p1.clone().add(p2).multiplyScalar(.5),q,scale.set(.032,delta.length(),.032));legs.setMatrixAt(i,matrix);}
+ function animate(time,moving){body.position.z=moving?Math.sin(time*16)*.014:Math.sin(time*2)*.008;for(let i=0;i<8;i++){const side=i<4?-1:1,row=i%4,phase=time*15+(row%2)*Math.PI+(side===1?Math.PI:0),stride=moving?Math.sin(phase)*.12:0,lift=moving?Math.max(0,Math.cos(phase))*.1:0;a.set(side*.13,.18-row*.12,.07);b.set(side*(.4+Math.sin(row*.9)*.06),.4-row*.24+stride,.1+lift);c.set(side*(.63+Math.sin(row)*.07),.51-row*.32+stride,.018+lift);bone(i*2,a,b);bone(i*2+1,b,c);matrix.compose(b,new THREE.Quaternion(),scale.setScalar(.046));joints.setMatrixAt(i,matrix);}legs.instanceMatrix.needsUpdate=joints.instanceMatrix.needsUpdate=true;}
+ animate(0,false);return {root,animate};
+}
+
+const WEB_ROUTES=[[0,1,2,3,4,5,6,7],[2,3,0,1,5,4,7,6],[4,3,6,7,2,0,5,1],[7,4,5,0,3,1,6,2],[5,6,1,7,0,2,4,3]];
+function createWebGame({parent,cardUrl,onChange=()=>{},onComplete=()=>{}}){
+ const root=new THREE.Group();root.name='Spider silk game in the grotto';parent.add(root);grottoDecor(root,'web');
+ const centre=new THREE.Vector3(0,3.35,.16),base=new THREE.Group();base.name='Permanent fine cave web';root.add(base);
+ const positions=Array.from({length:8},(_,i)=>{const a=Math.PI/2+i*Math.PI/4;return new THREE.Vector3(Math.cos(a)*4.65,3.4+Math.sin(a)*2.65,.18);});
+ for(const p of positions)silk(base,[centre,p.clone().multiplyScalar(1.13).add(new THREE.Vector3(0,-.4,-.17))],'#b4ced5',.25);
+ for(let ring=1;ring<=5;ring++){const points=[];for(let i=0;i<=64;i++){const a=Math.PI/2+i/64*Math.PI*2,r=ring/5;points.push(new THREE.Vector3(Math.cos(a)*4.65*r,3.4+Math.sin(a)*2.65*r,-.03));}silk(base,points,'#b4ced5',.2);}
+ const tokens=new THREE.Group(),threads=new THREE.Group();tokens.name='Web picture nodes';threads.name='Threads woven by the moving spider';root.add(tokens,threads);const spider=createSpider(root),nodes=[];
+ let words=[],route=0,path=[],travel=null,drag=null,queued=null,active=false,done=false;
+ const home=()=>centre.clone().setZ(.52),location=i=>positions[i].clone().setZ(.52);
+ function snapshot(){return {words:words.slice(),route,sequence:WEB_ROUTES[route].filter(i=>i<words.length),path:path.slice(),moving:!!travel,done};}
+ function notify(message){onChange(snapshot(),message);}
+ function clear(){disposeTree(threads);path=[];travel=null;drag=null;queued=null;done=false;spider.root.position.copy(home());spider.root.rotation.z=0;nodes.forEach(n=>{n.rim.material.color.set('#b5c5ce');n.glow.visible=false;});}
+ function setWords(next){clear();disposeTree(tokens);nodes.length=0;words=shuffled(next).slice(0,8);words.forEach((word,index)=>{const g=new THREE.Group();g.position.copy(positions[index]);g.name='Silk picture node '+index;tokens.add(g);const pad=part(g,new THREE.CircleGeometry(.67,40),new THREE.MeshBasicMaterial({color:'#fff6e6'}),0,0,0);const rim=part(g,new THREE.TorusGeometry(.68,.035,8,40),new THREE.MeshStandardMaterial({color:'#b5c5ce',metalness:.3,roughness:.4}),0,0,.03);const glow=part(g,new THREE.TorusGeometry(.76,.035,8,40),new THREE.MeshBasicMaterial({color:'#a9e3ce'}),0,0,.025);glow.visible=false;const art=picture(g,word,cardUrl,1.19);art.position.z=.06;pad.userData.webNode=index;art.userData.webNode=index;nodes.push({g,pad,art,rim,glow});});notify('Выбери узор и начни с первой картинки в последовательности.');}
+ function setRoute(value){route=Math.max(0,Math.min(4,value));clear();notify('Узор '+(route+1)+'. Начни с первой картинки в последовательности.');}
+ function select(index){if(!active)return false;if(travel){notify('Паучок ещё ползёт. Дождись, когда он доберётся до картинки.');return false;}if(done)return false;const sequence=snapshot().sequence;if(index!==sequence[path.length]){notify('Посмотри на последовательность: сейчас нужна другая картинка.');return false;}
+  const from=spider.root.position.clone(),to=location(index),length=from.distanceTo(to),line=silk(threads,[from.clone().setZ(.34),from.clone().setZ(.34)],'#f5dfa4',1);line.name='Silk trail to '+words[index].id;travel={index,from,to,line,elapsed:0,duration:Math.max(.85,length/2.7)};spider.root.rotation.z=Math.atan2(-(to.x-from.x),to.y-from.y);notify('Паучок ползёт к картинке. Назови её вслух.');return true;
+ }
+ function hit(point,camera){root.updateMatrixWorld(true);camera.updateMatrixWorld(true);const ray=new THREE.Raycaster();ray.setFromCamera(point,camera);return ray.intersectObjects(nodes.flatMap(n=>[n.pad,n.art]),false)[0]?.object.userData.webNode??null;}
+ function undo(){queued=null;if(travel){const line=travel.line;threads.remove(line);line.geometry.dispose();line.material.dispose();travel=null;}else if(path.length){path.pop();const line=threads.children.at(-1);if(line){threads.remove(line);line.geometry.dispose();line.material.dispose();}}done=false;spider.root.position.copy(path.length?location(path.at(-1)):home());nodes.forEach((n,i)=>{n.glow.visible=path.includes(i);n.rim.material.color.set(path.includes(i)?'#8bcbb8':'#b5c5ce');});notify('Последний шаг отменён. Продолжай по последовательности.');}
+ function update(dt,time){if(!active)return;spider.animate(time,!!travel);if(!travel)return;const t=travel; t.elapsed+=dt;const fraction=Math.min(1,t.elapsed/t.duration);spider.root.position.copy(t.from).lerp(t.to,fraction);const attr=t.line.geometry.attributes.position;attr.setXYZ(1,spider.root.position.x,spider.root.position.y,.34);attr.needsUpdate=true;t.line.geometry.computeBoundingSphere();if(fraction>=1){path.push(t.index);nodes[t.index].rim.material.color.set('#8bcbb8');nodes[t.index].glow.visible=true;travel=null;done=path.length===words.length;notify(done?'Паутина готова! Все картинки соединены по порядку.':'Верно! Назови следующую картинку и продолжай.');if(done)onComplete();else if(queued!==null){const next=queued;queued=null;select(next);}}}
+ return {root,spider:spider.root,nodes,threads,snapshot,setWords,setRoute,select,undo,update,view:(camera,size)=>puzzleView(parent,camera,size),begin(next){active=true;root.visible=true;setWords(next);},end(){active=false;travel=null;drag=null;clear();},clear(){clear();notify('Нити очищены. Начни последовательность сначала.');},pointerDown(point,camera){const index=hit(point,camera);drag={index,point:point.clone(),moved:false};return true;},pointerMove(point){if(drag&&point.distanceTo(drag.point)>.015)drag.moved=true;},pointerUp(point,camera){if(!drag)return true;const d=drag;drag=null;const index=point?hit(point,camera):null;if(!point)return true;if(d.moved){if(!path.length&&d.index===snapshot().sequence[0]){if(select(d.index)&&index===snapshot().sequence[1])queued=index;}else if(d.index===path.at(-1)&&index!==null&&index!==d.index)select(index);else notify('Тяни нить от последней соединённой картинки к следующей.');}else if(index!==null)select(index);return true;}};
+}
+
+function createTwinsGame({parent,cardUrl,onChange=()=>{},onMatch=()=>{}}){
+ const root=new THREE.Group();root.name='Matching picture geodes';parent.add(root);grottoDecor(root,'twins');const rounds=new THREE.Group();rounds.name='Pictures inside crystal geodes';root.add(rounds);
+ const base=caveRockMaterial('#78949c'),opal=new THREE.MeshStandardMaterial({color:'#78b5c9',metalness:.2,roughness:.24,emissive:'#7e96b8',emissiveIntensity:.2});
+ opal.userData.puzzleShared=true;
+ const nodes=[];let words=[],selected=[],matched=false,active=false,wrongTime=0,round=0,lastPair=null;
+ function snapshot(){return {words:words.slice(),selected:selected.slice(),matched,round};}
+ function notify(message){onChange(snapshot(),message);}
+ function setWords(next){disposeTree(rounds);nodes.length=0;selected=[];matched=false;wrongTime=0;round++;const pool=shuffled(next),candidates=pool.filter(w=>w.id!==lastPair),pair=(candidates.length?candidates:pool)[0];lastPair=pair.id;const distractors=pool.filter(w=>w.id!==pair.id),used=new Set(pool.map(w=>w.id));if(distractors.length<14)distractors.push(...shuffled(WORD_DECK.filter(w=>!used.has(w.id))));words=shuffled([pair,pair,...distractors.slice(0,14)]);
+  words.forEach((word,index)=>{const g=new THREE.Group(),row=Math.floor(index/4);g.position.set((index%4-1.5)*2.55,6.4-row*1.78,-.35+row*.15);g.scale.setScalar(.72);g.name='Crystal picture geode '+index;rounds.add(g);const pieces=new THREE.Group();g.add(pieces);const rock=part(pieces,new THREE.IcosahedronGeometry(1,1),base,0,-.08,-.28,1.04,1.07,.5);rock.rotation.z=index*.7;for(let j=0;j<9;j++){const a=j/9*Math.PI*2;const shard=part(pieces,new THREE.OctahedronGeometry(1),opal,Math.cos(a)*.77,Math.sin(a)*.78,-.04,.12,.27+j%3*.07,.15);shard.rotation.z=a-Math.PI/2;}mergeStatic(pieces);const pad=part(g,new THREE.CircleGeometry(.65,40),new THREE.MeshBasicMaterial({color:'#fff6e6'}),0,0,.35);const glow=part(g,new THREE.TorusGeometry(.89,.065,8,40),new THREE.MeshBasicMaterial({color:'#92dcc3'}),0,0,.41);glow.visible=false;const art=picture(g,word,cardUrl,1.24);art.position.z=.47;pad.userData.twinNode=art.userData.twinNode=index;nodes.push({g,pad,art,glow});});notify('Среди 16 картинок найди две одинаковые. Нажми обе и назови слово.');
+ }
+ function select(index){if(!active||matched||wrongTime>0||index<0||index>=words.length)return false;if(selected.includes(index)){selected=selected.filter(n=>n!==index);nodes[index].glow.visible=false;notify('Выбери вторую такую же картинку.');return true;}selected.push(index);nodes[index].glow.visible=true;notify(selected.length===1?'Теперь найди такую же картинку в другой друзе.':'');if(selected.length===2){if(words[selected[0]].id===words[selected[1]].id){matched=true;notify('Нашлись два одинаковых кристалла! Назови картинку вслух.');onMatch(round,words[index]);}else{wrongTime=.85;nodes.forEach((n,i)=>{if(selected.includes(i))n.glow.material.color.set('#e5ba9d');});notify('Картинки разные. Посмотри ещё раз — одинаковая пара здесь одна.');}}return true;}
+ function click(point,camera){root.updateMatrixWorld(true);const ray=new THREE.Raycaster();ray.setFromCamera(point,camera);const hit=ray.intersectObjects(nodes.flatMap(n=>[n.pad,n.art]),false)[0];if(hit)select(hit.object.userData.twinNode);return true;}
+ function update(dt,time){if(!active)return;if(wrongTime>0){wrongTime-=dt;if(wrongTime<=0){selected.forEach(i=>{nodes[i].glow.visible=false;nodes[i].glow.material.color.set('#92dcc3');});selected=[];notify('Попробуй другую пару.');}}for(const i of selected){nodes[i].glow.scale.setScalar(matched?1+Math.sin(time*3)*.035:1);}}
+ return {root,nodes,snapshot,setWords,select,click,update,view:(camera,size)=>puzzleView(parent,camera,size),begin(next){active=true;root.visible=true;round=0;setWords(next);},end(){active=false;},next(next){setWords(next);}};
+}
+
+return {createWebGame,createTwinsGame};
+})();
 modules.minigames=(()=>{
 const THREE=modules.three;
 const {makeItem,MAZE_BEGIN_WORDS,END_WORDS,WORD_DECK}=modules.items;
@@ -56028,16 +56133,17 @@ const {createSearchRoom}=modules.searchroom;
 const {createFishing}=modules.fishing;
 const {createScorpion}=modules.scorpion;
 const {createMissingGrotto}=modules.missinggrotto;
+const {createWebGame,createTwinsGame}=modules.cavepuzzles;
 
 // Every activity is built from meshes in the dungeon. The HUD is instructions only.
 function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardUrl,onSpeak,chime,onReward,setDestination,onOpen,onClose=()=>{},isPaused,canPlay}){
  const canvas=document.getElementById('world'),host=document.getElementById('game');
- const names={gems:'Память кристаллов',missing:'Чего не стало',lens:'Поиск с лупой',sort:'Сортировщики добычи',ride:'Вагонетка слов',fish:'Подземная рыбалка',beaver:'Скорпионы с карточками',maze:'Лабиринт'};
- const help={gems:'Запомни свет и повтори порядок кликами по кристаллам. Клавиши 1–6 тоже работают.',missing:'Рассмотри предметы. Когда один исчезнет, назови его вслух и нажми «Назвал — проверить».',lens:'Ищи спрятанные предметы по всей пещере. Зажми лупу за ручку и перетаскивай. Колесо — масштаб, Q / R — сменить угол обзора.',sort:'Выбери груз на конвейере, затем контейнер. Клавиши 1–5 сортируют выбранный груз. Затор — три клика.',ride:'Вагонетка едет сама. Рассматривай картинки над рельсами и называй слова вслух.',fish:'Стрелки / WASD — двигать крючок. Зацепи рыбку с картинкой и подними её к поверхности. Назови улов.',beaver:'Скорпионы вылезают из нор с карточками. Нажимай только на картинки, подходящие к выбранному заданию.',maze:'Собери шесть картинок на Р в выбранной позиции, затем найди сундук. WASD — ходьба, H — подсказка, Esc — выход.'};
- const specs={gems:{cell:[24,14],entry:[24,16]},missing:{cell:[8,25],entry:[8,27]},lens:{cell:[24,29],entry:[24,31]},sort:{cell:[10,41],entry:[10,43]},ride:{cell:[19,42],entry:[20,42]},fish:{cell:[40,40],entry:[40,39]},beaver:{cell:[40,25],entry:[40,27]},maze:{cell:[11,20],entry:[12,20]}};
+ const names={gems:'Память кристаллов',missing:'Чего не стало',lens:'Поиск с лупой',sort:'Сортировщики добычи',ride:'Вагонетка слов',fish:'Подземная рыбалка',beaver:'Скорпионы с карточками',maze:'Лабиринт',web:'Паутина',twins:'Найди две одинаковые'};
+ const help={gems:'Запомни свет и повтори порядок кликами по кристаллам. Клавиши 1–6 тоже работают.',missing:'Рассмотри предметы. Когда один исчезнет, назови его вслух и нажми «Назвал — проверить».',lens:'Ищи спрятанные предметы по всей пещере. Зажми лупу за ручку и перетаскивай. Колесо — масштаб, Q / R — сменить угол обзора.',sort:'Выбери груз на конвейере, затем контейнер. Клавиши 1–5 сортируют выбранный груз. Затор — три клика.',ride:'Вагонетка едет сама. Рассматривай картинки над рельсами и называй слова вслух.',fish:'Стрелки / WASD — двигать крючок. Зацепи рыбку с картинкой и подними её к поверхности. Назови улов.',beaver:'Скорпионы вылезают из нор с карточками. Нажимай только на картинки, подходящие к выбранному заданию.',maze:'Собери шесть картинок на Р в выбранной позиции, затем найди сундук. WASD — ходьба, H — подсказка, Esc — выход.',web:'Выбери узор. Называй картинки и соединяй их по последовательности: кликами или перетягиванием нити. Паучок проползёт весь путь.',twins:'Среди 16 картинок спрятана одна одинаковая пара. Нажми обе и назови слово. Позиция Р задаёт слово пары.'};
+ const specs={gems:{cell:[24,14],entry:[24,16]},missing:{cell:[8,25],entry:[8,27]},lens:{cell:[24,29],entry:[24,31]},sort:{cell:[10,41],entry:[10,43]},ride:{cell:[19,42],entry:[20,42]},fish:{cell:[40,40],entry:[40,39]},beaver:{cell:[40,25],entry:[40,27]},maze:{cell:[11,20],entry:[12,20]},web:{cell:[59,25],entry:[59,27]},twins:{cell:[59,-7],entry:[59,-5]}};
  const stations={},hitMeshes=[],root=new THREE.Group();root.name='Dungeon activities';scene.add(root);
  const ray=new THREE.Raycaster(),aim=new THREE.Vector2(),keys=new Set();let mode=null,s=null,lastPoint=null;
- const hud=document.createElement('section');hud.className='activity-hud';hud.hidden=true;hud.innerHTML='<div><b id="activityTitle"></b><span id="activityProgress"></span><button id="activityExit" aria-label="Закончить игру">Выйти · Esc</button></div><p id="activityHelp"></p><p id="activityStatus" role="status" aria-live="polite"></p><div id="mazeWordCollection" class="maze-word-collection" hidden></div><progress id="activityTime" max="60" value="60" hidden aria-label="Время раунда"></progress><div id="scorpionSettings" class="scorpion-settings" hidden></div><div id="activityActions"></div>';host.append(hud);
+ const hud=document.createElement('section');hud.className='activity-hud';hud.hidden=true;hud.innerHTML='<div><b id="activityTitle"></b><span id="activityProgress"></span><button id="activityExit" aria-label="Закончить игру">Выйти · Esc</button></div><p id="activityHelp"></p><p id="activityStatus" role="status" aria-live="polite"></p><div id="mazeWordCollection" class="maze-word-collection" hidden></div><progress id="activityTime" max="60" value="60" hidden aria-label="Время раунда"></progress><div id="scorpionSettings" class="scorpion-settings" hidden></div><div id="webSequence" class="web-sequence" hidden aria-label="Последовательность картинок"></div><div id="activityActions"></div>';host.append(hud);
  const $=id=>document.getElementById(id),status=t=>$('activityStatus').textContent=t,progress=t=>{if($('activityProgress').textContent!==t)$('activityProgress').textContent=t;};
  let wordPosition='mixed';
  const wordSelect=document.createElement('select');wordSelect.id='activityWordPosition';wordSelect.setAttribute('aria-label','Позиция звука Р');
@@ -56067,6 +56173,15 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
  for(const [id,title] of Object.entries(names)){const opt=document.createElement('option');opt.value=id;opt.textContent=title;$('activityRoute').append(opt)}
  $('activityGo').onclick=()=>{if(canPlay()){const id=$('activityRoute').value;setDestination(specs[id].entry);}};
  const oldLauncher=document.createElement('button');oldLauncher.textContent='К озеру ↗';oldLauncher.onclick=()=>canPlay()&&setDestination(specs.fish.entry);document.querySelector('.mining-panel').append(oldLauncher);
+ // Picture puzzles inhabit two separate, connected natural cave rooms.
+ const webStation=station('web'),twinsStation=station('twins');
+ const puzzleLighting=new Map();for(const st of [webStation,twinsStation]){const g=new THREE.Group();g.name='Soft grotto puzzle lighting';g.visible=false;st.g.add(g);g.add(new THREE.HemisphereLight('#f0e9fa','#95b3b0',.85));const light=new THREE.DirectionalLight('#fff0d9',.65);light.position.set(-3,7,5);light.target.position.set(0,3,0);g.add(light,light.target);puzzleLighting.set(st,g);}
+ const web=createWebGame({parent:webStation.g,cardUrl,onChange:webChanged,onComplete:()=>{if(mode!=='web')return;pay({crystal:1});chime();webActions();}});
+ const twins=createTwinsGame({parent:twinsStation.g,cardUrl,onChange:twinsChanged,onMatch:(round)=>{if(mode!=='twins')return;chime();if(round>=5)pay({crystal:1,copper:2});actions();action(round>=5?'Ещё пять пар':'Следующая пара',()=>{if(round>=5)twins.begin(deck());else twins.next(deck());twinsActions();});}});
+ function webChanged(state,message){if(mode!=='web')return;progress('Узор '+(state.route+1)+' · '+state.path.length+' / '+state.words.length);if(message)status(message);const strip=$('webSequence');strip.hidden=false;strip.innerHTML=state.sequence.map((n,i)=>'<span class="web-sequence-step '+(i<state.path.length?'reached':i===state.path.length?'next':'')+'"><b>'+(i+1)+'</b><img src="'+cardUrl(state.words[n].id)+'" alt="'+state.words[n].name+'"></span>').join('');}
+ function twinsChanged(state,message){if(mode!=='twins')return;progress('Пара '+Math.min(5,state.round)+' / 5');if(message)status(message);}
+ function webActions(){actions();for(let i=0;i<5;i++)action('Узор '+(i+1)+(web.snapshot().route===i?' ✓':''),()=>{web.setRoute(i);webActions();});action('Отменить нить',()=>web.undo());action('Очистить нити',()=>web.clear());action('Новые картинки',()=>web.setWords(deck()));}
+ function twinsActions(){actions();action('Другие картинки',()=>{twins.begin(deck());twinsActions();});}
  // Six physical gemstones with the approved word pictures.
  const gems=station('gems');table(gems.g,4.6,2.6);gems.words=items.slice(0,6);gems.stones=[];
  gems.words.forEach((w,i)=>{
@@ -56172,8 +56287,10 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
  function mazeShelf(){const shelf=$('mazeWordCollection');shelf.hidden=false;shelf.innerHTML=maze.tokens.map(t=>`<div class="maze-word ${t.g.visible?'':'collected'}"><img src="${cardUrl(t.word.id)}" alt="${t.word.name}"><span>${t.word.name}</span><small>${t.word.position==='begin'?'Р в начале':t.word.position==='end'?'Р в конце':'Р в середине'}</small></div>`).join('');}
  function mazeActions(){actions();action('Путь · H',mazeHint);for(const [type,title] of [['begin','Р в начале'],['middle','Р в середине'],['end','Р в конце'],['mixed','Вместе']])action(title+(maze.wordMode===type?' ✓':''),()=>{maze.wordMode=type;wordPosition=type;wordSelect.value=type;start('maze')});}
  function controlsReset(){actions();}
- function start(id){if(mode)stop();if(!canPlay())return;onOpen();mode=id;camera.fov=id==='maze'?75:id==='ride'?70:id==='lens'?46:id==='missing'?48:55;camera.far=id==='lens'?90:['ride','fish'].includes(id)?65:160;camera.updateProjectionMatrix();s={paid:false,time:0};hud.className='activity-hud'+(id==='maze'?' maze-hud':'');hud.hidden=false;for(const id of ['quest','minimap','controls','touchControls'])document.getElementById(id).hidden=true;$('activityTitle').textContent=names[id];$('activityHelp').textContent=help[id];$('activityProgress').textContent='';status('');$('activityTime').hidden=id!=='beaver';actions();for(const st of Object.values(stations))st.sign.visible=false;
-  $('scorpionSettings').hidden=id!=='beaver';wordSelect.hidden=id==='sort'||id==='beaver';wordSelect.value=wordPosition;
+ function start(id){if(mode)stop();if(!canPlay())return;onOpen();mode=id;camera.fov=id==='maze'?75:id==='ride'?70:id==='lens'?46:['missing','web','twins'].includes(id)?48:55;camera.far=id==='lens'?90:['ride','fish'].includes(id)?65:160;camera.updateProjectionMatrix();s={paid:false,time:0};hud.className='activity-hud'+(id==='maze'?' maze-hud':'');hud.hidden=false;for(const id of ['quest','minimap','controls','touchControls'])document.getElementById(id).hidden=true;$('activityTitle').textContent=names[id];$('activityHelp').textContent=help[id];$('activityProgress').textContent='';status('');$('activityTime').hidden=id!=='beaver';actions();for(const st of Object.values(stations))st.sign.visible=false;
+  $('webSequence').hidden=id!=='web';$('scorpionSettings').hidden=id!=='beaver';wordSelect.hidden=id==='sort'||id==='beaver';wordSelect.value=wordPosition;
+  if(id==='web'){puzzleLighting.get(webStation).visible=true;web.begin(deck());webActions();}
+  if(id==='twins'){puzzleLighting.get(twinsStation).visible=true;twins.begin(deck());twinsActions();}
   if(id==='gems'){updateGemWords();gems.count=gems.count||3;s={...s,sequence:[],phase:'demo',flash:-1,index:0,timer:.4,input:0};addSequence();}
   if(id==='missing'){missing.stage.lighting.visible=true;s.round=0;missingRound()}
   if(id==='lens'){const roomLabel=document.getElementById('roomLabel');if(roomLabel){s.oldRoomHTML=roomLabel.innerHTML;roomLabel.textContent='✧ Пещера тайников';}s.oldFogDensity=scene.fog?.density;if(scene.fog)scene.fog.density=.009;searchRoom.setWords(deck());lens.objects=searchRoom.objects;searchRoom.begin();s.found=new Set();s.pov=0;s.zoom=1;magnifier.begin();action('Другой угол · Q / R',()=>{s.pov=(s.pov+1)%3;magnifier.release()});action('Вид сверху',()=>{s.pov=2;magnifier.release()});action('Приблизить',()=>s.zoom=Math.max(.65,s.zoom-.15));action('Отдалить',()=>s.zoom=Math.min(1.5,s.zoom+.15));progress('Найдено 0 / '+lens.objects.length);status('Схвати лупу и перетаскивай с зажатой кнопкой. Предметы скрыты: проявятся, когда наведёшь стекло.');}
@@ -56191,12 +56308,13 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
   }
 
  }
- function stop(mazeDestination=null){if(!mode)return;$('scorpionSettings').hidden=true;if(mode==='missing')missing.stage.lighting.visible=false;if(mode==='maze'){const destination=Array.isArray(mazeDestination)?mazeDestination:MAZE_LAYOUT.approach;player.set(W(destination[0]),0,W(destination[1]));maze.visual.visible=false;if(dungeon)dungeon.visible=s.oldDungeonVisibility;if(!s.entryWasBlocked)obstacles.delete(MAZE_LAYOUT.door.join(','));$('mazeWordCollection').hidden=true;}if(s.fillLight)scene.remove(s.fillLight);const roof=scene.getObjectByName('Continuous sealed cave ceilings and edge walls');if(roof)roof.visible=true;if(mode==='gems')gems.stones.forEach(o=>{o.userData.mainMaterial.emissiveIntensity=0;o.userData.glow.material.opacity=0;o.scale.setScalar(1)});if(mode==='lens'){const roomLabel=document.getElementById('roomLabel');if(roomLabel&&s.oldRoomHTML!==undefined)roomLabel.innerHTML=s.oldRoomHTML;magnifier.end();searchRoom.end();if(scene.fog&&s.oldFogDensity!==undefined)scene.fog.density=s.oldFogDensity;}if(mode==='ride')railway.end();if(mode==='sort'){sort.cargoRoot.clear();sort.selection.visible=false;for(const d of sort.deliveries)sort.g.remove(d.g);sort.deliveries=[];}if(mode==='fish')fishing.end();beaver.mallet.visible=false;canvas.style.cursor='';beaver.feedbackRoot.clear();beaver.feedback=[];if(beaver.goal)beaver.goal.visible=false;$('activityTime').hidden=true;beaver.beavers.forEach(b=>{b.up=false;b.g.visible=false;b.g.position.y=-1.7});maze.hints.forEach(o=>root.remove(o));maze.hints=[];spokenRoot.clear();camera.up.set(0,1,0);maze.tokens.forEach(t=>t.g.visible=false);camera.fov=75;camera.far=160;camera.updateProjectionMatrix();mode=null;s=null;hud.hidden=true;keys.clear();document.getElementById('touchControls').style.bottom='';for(const id of ['quest','minimap','controls'])document.getElementById(id).hidden=false;document.getElementById('touchControls').hidden=!(innerWidth<=700||matchMedia('(pointer:coarse)').matches);for(const st of Object.values(stations))st.sign.visible=true;onClose();}
+ function stop(mazeDestination=null){if(!mode)return;camera.clearViewOffset();$('webSequence').hidden=true;puzzleLighting.forEach(g=>g.visible=false);if(mode==='web')web.end();if(mode==='twins')twins.end();$('scorpionSettings').hidden=true;if(mode==='missing')missing.stage.lighting.visible=false;if(mode==='maze'){const destination=Array.isArray(mazeDestination)?mazeDestination:MAZE_LAYOUT.approach;player.set(W(destination[0]),0,W(destination[1]));maze.visual.visible=false;if(dungeon)dungeon.visible=s.oldDungeonVisibility;if(!s.entryWasBlocked)obstacles.delete(MAZE_LAYOUT.door.join(','));$('mazeWordCollection').hidden=true;}if(s.fillLight)scene.remove(s.fillLight);const roof=scene.getObjectByName('Continuous sealed cave ceilings and edge walls');if(roof)roof.visible=true;if(mode==='gems')gems.stones.forEach(o=>{o.userData.mainMaterial.emissiveIntensity=0;o.userData.glow.material.opacity=0;o.scale.setScalar(1)});if(mode==='lens'){const roomLabel=document.getElementById('roomLabel');if(roomLabel&&s.oldRoomHTML!==undefined)roomLabel.innerHTML=s.oldRoomHTML;magnifier.end();searchRoom.end();if(scene.fog&&s.oldFogDensity!==undefined)scene.fog.density=s.oldFogDensity;}if(mode==='ride')railway.end();if(mode==='sort'){sort.cargoRoot.clear();sort.selection.visible=false;for(const d of sort.deliveries)sort.g.remove(d.g);sort.deliveries=[];}if(mode==='fish')fishing.end();beaver.mallet.visible=false;canvas.style.cursor='';beaver.feedbackRoot.clear();beaver.feedback=[];if(beaver.goal)beaver.goal.visible=false;$('activityTime').hidden=true;beaver.beavers.forEach(b=>{b.up=false;b.g.visible=false;b.g.position.y=-1.7});maze.hints.forEach(o=>root.remove(o));maze.hints=[];spokenRoot.clear();camera.up.set(0,1,0);maze.tokens.forEach(t=>t.g.visible=false);camera.fov=75;camera.far=160;camera.updateProjectionMatrix();mode=null;s=null;hud.hidden=true;keys.clear();document.getElementById('touchControls').style.bottom='';for(const id of ['quest','minimap','controls'])document.getElementById(id).hidden=false;document.getElementById('touchControls').hidden=!(innerWidth<=700||matchMedia('(pointer:coarse)').matches);for(const st of Object.values(stations))st.sign.visible=true;onClose();}
  $('activityExit').onclick=stop;
  function nearby(){if(mode)return null;let out=null;for(const [id,st] of Object.entries(stations)){const d=player.distanceTo(st.g.position);if(d<3.6&&(!out||d<out.distance))out={id,title:names[id],distance:d}}return out}
  function beginNearby(){const n=nearby();if(n){start(n.id);return true}return false}
  function cameraFor(id,dt){
  if(id==='ride'||id==='fish')return;
+ if(id==='web'||id==='twins'){const viewport=canvas.getBoundingClientRect(),size={width:viewport.width,height:viewport.height,hudHeight:Math.min(hud.getBoundingClientRect().height,viewport.height*.48)};(id==='web'?web:twins).view(camera,size);return;}
  if(id==='maze'){camera.up.set(0,0,-1);camera.position.copy(player).add(new THREE.Vector3(0,13,0));camera.lookAt(player.clone().add(new THREE.Vector3(0,.5,0)));camera.updateMatrixWorld(true);return}
  const st=stations[id],p=st.g.position;let eye=new THREE.Vector3(p.x,p.y+3.9,p.z+5),look=new THREE.Vector3(p.x,p.y+1,p.z);camera.up.set(0,1,0);
  if(id==='fish'){eye.set(p.x-.15,1.7,p.z-1.3);look.set(p.x+1.5,.2,p.z+2.7)}
@@ -56234,22 +56352,24 @@ function initMiniGames({scene,camera,renderer,dungeon,player,viewYaw,items,cardU
  function beaverHit(index){const b=beaver.beavers[index];if(s.done||s.phase!=='running'||!b?.up)return;b.up=false;b.timer=.2;s.strike=.28;const correct=qualifies(b.word),p=b.g.parent.position,mark=label((correct?'✓ ':'× ')+b.word.name,beaver.feedbackRoot,p.x,2.25,p.z,1.8,correct?'#b4e1b5':'#f0aaa0');beaver.feedback.push({g:mark,t:1});if(correct){s.score++;chime();status('Верно: '+b.word.name+'. Назови слово.');}else{s.mistakes++;status(b.word.name+' — не подходит к заданию. Ищи другие карточки.');}}
  function mazeHint(){maze.hints.forEach(o=>root.remove(o));maze.hints=[];const path=findPath([cellCoord(player.x),cellCoord(player.z)],MAZE_LAYOUT.exit);path.filter((_,i)=>i%3===0).forEach(([x,z])=>{let m=ball(root,'#b7d4a0',W(x),.12,W(z),.055);maze.hints.push(m)});s.hintTimer=8;status('Светящиеся камешки подскажут путь.');}
  function lensMove(point){magnifier.move(point);}
- function pointerDown(point){if(mode!=='lens')return false;const grabbed=magnifier.grab(point);status(grabbed?'Держи кнопку и веди лупу по пещере.':'Схвати лупу за ручку или ободок.');return true;}
- function pointerUp(){if(mode!=='lens')return false;magnifier.release();return true;}
+ function pointerDown(point){if(mode==='web')return web.pointerDown(point,camera);if(mode!=='lens')return false;const grabbed=magnifier.grab(point);status(grabbed?'Держи кнопку и веди лупу по пещере.':'Схвати лупу за ручку или ободок.');return true;}
+ function pointerUp(point){if(mode==='web')return web.pointerUp(point,camera);if(mode!=='lens')return false;magnifier.release();return true;}
  function renderLens(){if(mode==='lens')magnifier.render();}
- function pointer(point){lastPoint=point.clone();if(mode==='lens'){camera.updateMatrixWorld(true);lensMove(point);return true}return !!mode&&mode!=='maze';}
+ function pointer(point){lastPoint=point.clone();if(mode==='web'){web.pointerMove(point);return true;}if(mode==='lens'){camera.updateMatrixWorld(true);lensMove(point);return true}return !!mode&&mode!=='maze';}
  function inScene(o){while(o){if(!o.visible)return false;if(o===scene)return true;o=o.parent}return false}
  function click(point){if(!canPlay()&&!mode)return false;if(s?.speech)return true;camera.updateMatrixWorld(true);root.updateMatrixWorld(true);ray.setFromCamera(point,camera);ray.far=30;
   if(!mode){const hits=ray.intersectObjects(Object.values(stations).map(st=>st.hit),false);if(hits.length){const id=hits[0].object.userData.station;if(player.distanceTo(stations[id].g.position)<4){start(id);return true}}return false}
+  if(mode==='web'){web.pointerDown(point,camera);web.pointerUp(point,camera);return true;}if(mode==='twins')return twins.click(point,camera);
   if(mode==='fish'||mode==='lens'||mode==='ride')return true;if(mode==='beaver')s.strike=.28;
   const hits=ray.intersectObjects(hitMeshes.filter(o=>inScene(o)&&o.userData.activityAction?.id===mode),false).filter(h=>h.object.visible);
   if(hits.length){const a=hits[0].object.userData.activityAction;if(mode==='gems')gemInput(a.index);if(mode==='beaver')beaverHit(a.index);if(mode==='sort'){if(a.jam)jamHit();else if(a.bin!==undefined)dispatch(a.bin);else{s.selected=a.cargo;status('Груз выбран — нажми на контейнер.')}}}return mode!=='maze';
  }
  function key(e){if(!mode)return false;keys.add(e.code);if(e.code==='Escape'){stop();return true}if(s.speech){e.preventDefault();if(!e.repeat&&(e.code==='Space'||e.code==='Enter'))continueWord();return true}if(e.repeat)return mode!=='maze';if(mode==='maze'){if(e.code==='KeyH'){mazeHint();return true}return false}
-  e.preventDefault();if(mode==='lens'&&(e.code==='KeyQ'||e.code==='KeyR'))s.pov=(s.pov+1)%3;if(mode==='beaver'&&/^Digit[1-6]$/.test(e.code))beaverHit(+e.code.at(-1)-1);if(mode==='gems'&&/^Digit[1-6]$/.test(e.code))gemInput(+e.code.at(-1)-1);if(mode==='missing'&&['Space','Enter'].includes(e.code))checkMissing();if(mode==='sort'&&/^Digit[1-5]$/.test(e.code))dispatch(+e.code.at(-1)-1);return true;
+  e.preventDefault();if(mode==='web'&&/^Digit[1-8]$/.test(e.code))web.select(+e.code.at(-1)-1);if(mode==='twins'&&/^Digit[1-8]$/.test(e.code))twins.select(+e.code.at(-1)-1);if(mode==='lens'&&(e.code==='KeyQ'||e.code==='KeyR'))s.pov=(s.pov+1)%3;if(mode==='beaver'&&/^Digit[1-6]$/.test(e.code))beaverHit(+e.code.at(-1)-1);if(mode==='gems'&&/^Digit[1-6]$/.test(e.code))gemInput(+e.code.at(-1)-1);if(mode==='missing'&&['Space','Enter'].includes(e.code))checkMissing();if(mode==='sort'&&/^Digit[1-5]$/.test(e.code))dispatch(+e.code.at(-1)-1);return true;
  }
  window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
  function update(dt,time){if(!mode||isPaused())return;if(!s.speech&&(mode!=='sort'||s.phase==='running'))s.time+=dt;hud.hidden=false;document.getElementById('interaction').hidden=true;cameraFor(mode,dt);
+  if(mode==='web')web.update(dt,time);if(mode==='twins')twins.update(dt,time);
   if(mode==='gems'){s.timer-=dt;if(s.phase==='demo'&&s.timer<=0){if(s.flash!==-1){s.flash=-1;s.index++;s.timer=.3}else if(s.index<s.sequence.length){s.flash=s.sequence[s.index];s.timer=.85}else{s.phase='input';s.input=0;status('Твоя очередь. Повтори порядок.')}}else if(s.phase==='input'&&s.flash!==-1&&s.timer<=0)s.flash=-1;gems.stones.forEach((o,i)=>{o.userData.mainMaterial.emissiveIntensity=i===s.flash?1.2:0;o.userData.glow.material.opacity=i===s.flash?.9:0;o.scale.setScalar(i===s.flash?1.08:1);});}
   if(mode==='missing'){s.timer-=dt;if(s.phase==='observe'){progress('Раунд '+s.round+' / 5 · запоминаем '+Math.max(0,Math.ceil(s.timer))+' с');if(s.timer<=0)hideObject()}else if(s.phase==='hide'&&s.timer<=0){s.phase='guess';missing.objects.forEach((o,i)=>o.visible=i!==s.absent);status('Назови, какого предмета не стало. Затем проверь себя.');action('Назвал — проверить',checkMissing)}}
   if(mode==='lens'){
@@ -56317,7 +56437,7 @@ const {createRenderBudget}=modules.renderbudget;
 const {initMining}=modules.mining;
 const { ITEMS,makeItem }=modules.items;
 const { buildWorld,cylinder }=modules.world;
-const { CELL,floor,SIZE,MAZE_LAYOUT,canStand,moveWalkable,cellCoord,worldCoord:W,findPath,roomAt }=modules.navigation;
+const { CELL,floor,SIZE,ROOMS,MAZE_LAYOUT,canStand,moveWalkable,cellCoord,worldCoord:W,findPath,roomAt }=modules.navigation;
 
 const $=id=>document.getElementById(id);
 const cardUrl=id=>CARD_IMAGES[id];
@@ -56421,7 +56541,7 @@ function hint(){
   if(remaining.length){const target=remaining[0].o;setDestination(target.data.cell,target.group);toast('Идём к находке. '+target.data.room+' ждёт тебя!')}
 }
 function updateMap(time){
-  const ctx=mapCtx;ctx.clearRect(0,0,290,290);const minX=Math.min(0,MAZE_LAYOUT.minX-1),minZ=Math.min(0,MAZE_LAYOUT.minZ-1),scale=254/Math.max(SIZE-minX,SIZE-minZ),offset=18,mx=c=>offset+(c-minX+.5)*scale,mz=c=>offset+(c-minZ+.5)*scale;
+  const ctx=mapCtx;ctx.clearRect(0,0,290,290);const minX=Math.min(0,...ROOMS.map(r=>r.rect[0]-1)),minZ=Math.min(0,...ROOMS.map(r=>r.rect[1]-1)),maxX=Math.max(SIZE,...ROOMS.map(r=>r.rect[2]+2)),maxZ=Math.max(SIZE,...ROOMS.map(r=>r.rect[3]+2)),scale=254/Math.max(maxX-minX,maxZ-minZ),offset=18,mx=c=>offset+(c-minX+.5)*scale,mz=c=>offset+(c-minZ+.5)*scale;
   for(const key of floor){const [x,z]=key.split(',').map(Number);ctx.fillStyle=visited.has(key)?'#62827a':'#2d4b4c';ctx.fillRect(mx(x)-scale/2,mz(z)-scale/2,scale-.5,scale-.5)}
   if(path.length){ctx.strokeStyle='#cabb8080';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(mx(player.x/CELL+24),mz(player.z/CELL+24));for(const v of path)ctx.lineTo(mx(v.x/CELL+24),mz(v.z/CELL+24));ctx.stroke()}
   for(const item of ITEMS)if(!collected.has(item.id)){ctx.fillStyle='#edc67d';ctx.beginPath();ctx.arc(mx(item.cell[0]),mz(item.cell[1]),2.4,0,Math.PI*2);ctx.fill()}
@@ -56575,7 +56695,7 @@ $('world').addEventListener('pointermove',e=>{
 $('world').addEventListener('pointerleave',()=>mining?.setAim(null));
 $('world').addEventListener('pointercancel',()=>{downPoint=null;lookPoint=null;miniGames?.pointerUp();});
 $('world').addEventListener('pointerup',e=>{
- const press=downPoint;downPoint=null;lookPoint=null;if(miniGames?.pointerUp())return;
+ const press=downPoint;downPoint=null;lookPoint=null;if(miniGames?.pointerUp(cursorPoint(e)))return;
  if(!started||modalOpen()||!press||press.button!==0||Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)return;
  clearMovement();const point=cursorPoint(e);mining?.setAim(point);
  if(miniGames?.click(point))return;
